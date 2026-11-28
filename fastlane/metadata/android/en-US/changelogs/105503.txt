@@ -1,0 +1,8 @@
+0.1.5-rc.3
+
+• Create encrypted sharing links while the relay is offline; connections recover separately.
+• Lower-power Android background updates with bounded active-viewing boosts.
+• Clearer map markers and distinct colors for followed peers and your own position.
+• More reliable device identity display and Android dialog layouts.
+
+Early release candidate: Android battery and network restrictions can delay updates.

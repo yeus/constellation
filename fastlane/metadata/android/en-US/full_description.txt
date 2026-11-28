@@ -1,0 +1,20 @@
+Constellation is an open-source app for sharing your live location with people you trust. Create a private link or QR code, decide how precise your location should be, and stop sharing whenever you choose. No account is required.
+
+FEATURES
+
+• Share an exact location or a less precise area (approximately 1 km or 20 km).
+• Create time-limited, revocable links and control who can view your location.
+• Open an invitation in a browser or the Android app.
+• Save authorized shares to follow several people; use private nicknames and colors.
+• Share your own location back only with separate, explicit consent.
+• Continue sharing and receiving in the background on Android, subject to the permissions you grant and operating-system battery restrictions.
+• See whether a peer is connected and whether its last position is stale.
+
+PRIVACY AND NETWORKING
+
+Location updates are sent over end-to-end encrypted peer-to-peer connections. When direct connectivity is unavailable, a Taskyon relay may forward encrypted traffic, but it cannot decrypt location contents. Constellation does not operate a central database of people's locations or location histories. Saved links, last-known positions and optional short-lived received-message history stay on the device.
+
+An internet connection and a reachable relay may be necessary to establish or restore connections. The relay and network providers can see connection metadata such as IP addresses and peer identifiers, and the map provider can observe map requests. Location links are sensitive: someone who receives a valid invitation may obtain access subject to the link's approval settings, and authorized recipients can save information they have seen.
+
+Constellation is free software under the MIT license. Source code and more information: https://github.com/yeus/constellation
+Privacy policy: https://constellation.taskyon.space/privacy/

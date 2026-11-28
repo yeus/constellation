@@ -307,6 +307,18 @@ verification prevents publication. Tauri receives the deterministic per-release
 Android `versionCode` from `scripts/android-version-code.mjs`, allowing Play
 to distinguish alpha/RC/stable releases with the same core version.
 
+## F-Droid listing metadata
+
+The English source-controlled F-Droid listing lives in
+`fastlane/metadata/android/en-US/`: title, summary, description, the app icon,
+three synthetic browser-preview screenshots, and an Android-version-code-named
+changelog. Changes are validated by `scripts/fdroid-metadata.test.mjs` during
+`yarn test:scripts`. For screenshot refresh commands, build-source requirements,
+anti-feature review and signing considerations, see
+[the F-Droid submission checklist](FDROID_SUBMISSION.md). This prepares
+metadata only; it does **not** submit to F-Droid or provide an independently
+verified F-Droid build recipe.
+
 ## GitHub Actions releases
 
 | Workflow                      | Purpose                                                                                                                                                   | When it runs                                                                           |
