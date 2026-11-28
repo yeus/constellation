@@ -75,3 +75,37 @@ test('system definition rows are complete and structurally valid', () => {
     ids.add(record.id)
   }
 })
+
+test('0.1.5 records the battery waiver without claiming a measurement or scheduling the 1% goal', () => {
+  const rows = parseCsv(
+    fs.readFileSync(new URL('../SYSTEM_DEFINITION.csv', import.meta.url), 'utf8'),
+  )
+  const [header, ...data] = rows
+  const records = new Map(
+    data.map((row) => {
+      const record = Object.fromEntries(header.map((column, index) => [column, row[index]]))
+      return [record.id, record]
+    }),
+  )
+  const current = records.get('v015-android-battery-budget')
+  assert.ok(current, 'v0.1.5 battery policy must be tracked')
+  assert.equal(current.target_release, '0.1.5')
+  assert.match(current.description, /qualitative improvement/)
+  assert.match(current.verification, /NOT PERFORMED/)
+  assert.match(current.verification, /NOT VERIFIED/)
+
+  const future = records.get('future-android-battery-one-percent')
+  assert.ok(future, 'future battery goal must be tracked')
+  assert.equal(future.target_release, 'future')
+  assert.equal(future.status, 'planned')
+  assert.match(future.description, /1%/)
+  assert.match(future.description, /24-hour/)
+
+  const batteryNotes = fs.readFileSync(
+    new URL('../docs/V0_1_5_BATTERY_BUDGET.md', import.meta.url),
+    'utf8',
+  )
+  assert.match(batteryNotes, /no representative 24-hour battery measurement/)
+  assert.match(batteryNotes, /no longer a numerical gate for 0\.1\.5/)
+  assert.match(batteryNotes, /1%/)
+})

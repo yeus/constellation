@@ -1,5 +1,7 @@
 # v0.1.5-rc.3 pre-tag release gate
 
+> Historical pre-release snapshot. The rc.3 tag and signed artifacts have since been published. This document retains the evidence available at the time, including its then-current version and outstanding gates; it is **not** the readiness verdict for current `main`. See [rc.4 readiness](V0_1_5_RC_4_GATE.md) and [the current 0.1.5 battery acceptance decision](V0_1_5_BATTERY_BUDGET.md).
+
 Updated November 27, 2026. This is **release preparation evidence**, not an rc.3 tag or signed artifact. The repository's version metadata remains `0.1.5-rc.2`.
 
 ## Scope completed

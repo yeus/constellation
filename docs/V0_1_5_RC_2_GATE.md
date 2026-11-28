@@ -1,5 +1,7 @@
 # v0.1.5-rc.2 device verification acceptance
 
+> Historical rc.2 test record. For current 0.1.5 decisions, see [rc.4 readiness](V0_1_5_RC_4_GATE.md) and [the later battery-policy acceptance](V0_1_5_BATTERY_BUDGET.md). Prior unresolved tests in this document are retained as dated evidence, not current failures or release clearance.
+
 ## Field report and scope
 
 During a real Android/browser pairing on November 25, Android showed the authenticated four-letter comparison while the browser did not. The paired browser and Android session exports established that the location-sharing link connected and a viewer was admitted, but neither export recorded the short-authentication-string exchange. The root cause of that particular occurrence cannot be proven retrospectively.

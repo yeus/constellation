@@ -1,5 +1,7 @@
 # v0.1.5-rc.1 automated release gate
 
+> Historical rc.1 test record. Older numerical battery-release criteria and pending checks in this snapshot have been superseded where explicitly noted by the November 27 maintainer decision. See [current rc.4 readiness](V0_1_5_RC_4_GATE.md) and [battery acceptance](V0_1_5_BATTERY_BUDGET.md); do not treat this record as current release approval.
+
 This document records automated evidence and unresolved checks **before** tagging or publishing `v0.1.5-rc.1`. It does not authorize publishing with red gates. Runs were on the Winx KVM Linux sandbox with an Android SDK and Playwright, November 17–19, 2026.
 
 ## Baseline source `70b482c` (unbumped `v0.1.4-rc.1` metadata)
