@@ -113,7 +113,7 @@ test('MetaInfo carries release, screenshot, and identity metadata', () => {
   assert.match(metainfo, /<project_license>MIT<\/project_license>/)
   const release = metainfo.match(/<release version="([^"]+)" date="([^"]+)" \/>/)
   assert.ok(release, 'MetaInfo must include a release entry')
-  assert.equal(release[1], applicationVersion)
+  assert.equal(release[1], applicationVersion.replace(/^(\d+\.\d+\.\d+)-/, '$1~'))
   assert.match(release[2], /^\d{4}-\d{2}-\d{2}$/)
   assert.match(
     metainfo,

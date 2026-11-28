@@ -155,15 +155,19 @@ const appstreamReleaseData = (source, relativePath) => {
   return { bodyStart, body, releases }
 }
 
+// AppStream treats a hyphen suffix as newer than the corresponding stable version.
+const appstreamVersion = (version) => version.replace(/^(\d+\.\d+\.\d+)-/, '$1~')
+
 const updateAppstream = (source, relativePath, version, date) => {
   const { bodyStart, body, releases } = appstreamReleaseData(source, relativePath)
-  if (releases.some((release) => release.version === version)) {
+  const metadataVersion = appstreamVersion(version)
+  if (releases.some((release) => release.version === metadataVersion)) {
     throw new Error(`${relativePath} already contains release ${version}.`)
   }
   const indent = body.match(/^([ \t]*)<release /m)?.[1]
   if (indent === undefined) throw new Error(`${relativePath} has malformed release entries.`)
   const newline = source.includes('\r\n') ? '\r\n' : '\n'
-  const entry = `${indent}<release version="${version}" date="${date}" />${newline}`
+  const entry = `${indent}<release version="${metadataVersion}" date="${date}" />${newline}`
   return `${source.slice(0, bodyStart)}${entry}${source.slice(bodyStart)}`
 }
 
@@ -205,9 +209,15 @@ const collectConsistencyErrors = (repositoryRoot) => {
     readText(repositoryRoot, metainfoPath),
     metainfoPath,
   ).releases
-  if (releases[0].version !== expected) {
-    errors.push(`${metainfoPath} latest release is ${releases[0].version}, expected ${expected}`)
+  const expectedMetadataVersion = appstreamVersion(expected)
+  if (releases[0].version !== expectedMetadataVersion) {
+    errors.push(`${metainfoPath} latest release is ${releases[0].version}, expected ${expectedMetadataVersion}`)
   }
+  const legacyPrerelease = releases.find(
+    (release) => appstreamVersion(release.version) !== release.version,
+  )
+  if (legacyPrerelease)
+    errors.push(`${metainfoPath} has a non-AppStream prerelease version ${legacyPrerelease.version}`)
   const invalidDate = releases.find((release) => !/^\d{4}-\d{2}-\d{2}$/.test(release.date))
   if (invalidDate)
     errors.push(`${metainfoPath} has an invalid release date for ${invalidDate.version}`)

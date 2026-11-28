@@ -242,3 +242,19 @@ test('release refuses an equivalent SemVer with different build metadata', (cont
   assert.match(result.stderr, /same semantic version precedence/i)
   assert.equal(git(root, 'tag', '--list', `v${equivalentVersion}`), '')
 })
+
+test('AppStream uses tilde prerelease ordering through stable promotion', (context) => {
+  const root = makeReleaseRepository(context)
+  const stable = nextPatchVersion(root)
+  const candidate = runRelease(root, `${stable}-rc.1`, '--yes')
+  assert.equal(candidate.status, 0, candidate.stderr)
+  const metainfoPath = path.join(root, versionFiles.at(-1))
+  assert.ok(fs.readFileSync(metainfoPath, 'utf8').includes(`version="${stable}~rc.1"`))
+  const promoted = runRelease(root, stable, '--yes')
+  assert.equal(promoted.status, 0, promoted.stderr)
+  const metainfo = fs.readFileSync(metainfoPath, 'utf8')
+  assert.ok(
+    metainfo.indexOf(`version="${stable}"`) < metainfo.indexOf(`version="${stable}~rc.1"`),
+  )
+  assert.equal(runRelease(root, '--check').status, 0)
+})
