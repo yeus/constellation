@@ -189,9 +189,59 @@
       @close="settingsOpen = false"
       @save="saveSharingBehavior"
       @set-background-following="setBackgroundFollowingPreference"
-      @enable-permissions="enableSharingPermissions"
+      @enable-permissions="backgroundLocationDisclosureOpen = true"
       @open-system-settings="openAndroidSystemSettings"
     />
+    <div
+      v-if="backgroundLocationDisclosureOpen"
+      class="sheet-backdrop"
+      @keydown.esc.stop="backgroundLocationDisclosureOpen = false"
+    >
+      <section
+        ref="backgroundLocationDisclosureDialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="background-location-disclosure-title"
+        class="share-sheet"
+        tabindex="-1"
+        @keydown.tab="
+          backgroundLocationDisclosureDialog &&
+            trapDialogFocus($event, backgroundLocationDisclosureDialog)
+        "
+      >
+        <h2 id="background-location-disclosure-title">Background location sharing</h2>
+        <p>
+          Constellation collects location data to enable sharing your location with people you
+          authorize <strong>even when the app is closed or not in use</strong>.
+        </p>
+        <p>
+          Your location is obtained on this device and sent over encrypted peer-to-peer connections
+          only while a share you create is active. A relay may forward encrypted messages, but
+          Xyntopia does not centrally store your location history. You can pause or revoke sharing
+          at any time; Android may also restrict background access.
+        </p>
+        <p>
+          <a
+            href="https://constellation.taskyon.space/privacy/"
+            target="_blank"
+            rel="noopener noreferrer"
+            >Privacy policy</a
+          >
+        </p>
+        <div class="dialog-actions">
+          <button
+            type="button"
+            class="secondary-action"
+            @click="backgroundLocationDisclosureOpen = false"
+          >
+            Not now
+          </button>
+          <button type="button" class="primary-action" @click="confirmBackgroundLocationDisclosure">
+            Continue to Android permissions
+          </button>
+        </div>
+      </section>
+    </div>
     <AboutSheet v-if="aboutOpen" @close="aboutOpen = false" />
     <DiagnosticsSheet
       v-if="browserDiagnosticsOpen"
@@ -766,7 +816,8 @@ import type {
   AndroidSystemSettingsTarget,
 } from '../android/backgroundSharing.ts'
 import type { PmtilesCacheStats } from '../map/pmtiles.ts'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { trapDialogFocus } from '../components/dialogFocus.ts'
 
 import {
   createAndroidBackgroundSharing,
@@ -1352,6 +1403,18 @@ const saveSharingBehavior = async (behavior: SharingBehavior): Promise<void> => 
   } finally {
     settingsBusy.value = false
   }
+}
+const backgroundLocationDisclosureOpen = ref(false)
+const backgroundLocationDisclosureDialog = ref<HTMLElement>()
+watch(backgroundLocationDisclosureOpen, async (open) => {
+  if (open) {
+    await nextTick()
+    backgroundLocationDisclosureDialog.value?.focus()
+  }
+})
+const confirmBackgroundLocationDisclosure = async (): Promise<void> => {
+  backgroundLocationDisclosureOpen.value = false
+  await enableSharingPermissions()
 }
 const enableSharingPermissions = async (): Promise<void> => {
   if (!backgroundSharing || settingsBusy.value) return

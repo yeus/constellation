@@ -40,9 +40,11 @@
       </p>
       <p>
         On your device, private share settings and followed links may be stored encrypted for
-        recovery; live location history is not kept by the app. In the browser, the site serving the
-        app controls which code runs. End-to-end encryption does not protect against compromised
-        devices, untrusted app code, or recipients who copy their view.
+        recovery. A saved follow may retain a single last-known location locally, and optional
+        received-message history can retain up to 24 hours locally when enabled. There is no central
+        server location history. In the browser, the site serving the app controls which code runs.
+        End-to-end encryption does not protect against compromised devices, untrusted app code, or
+        recipients who copy their view.
       </p>
       <p>
         Approximate sharing uses a neighborhood-sized area; Very coarse uses a city-sized area. Both
@@ -66,10 +68,10 @@
       </p>
       <p>
         <a
-          href="https://github.com/yeus/constellation#how-constellation-protects-your-privacy"
+          href="https://constellation.taskyon.space/privacy/"
           target="_blank"
           rel="noopener noreferrer"
-          >More information about Constellation privacy</a
+          >Constellation privacy policy</a
         >.
       </p>
       <p>

@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="index, follow" />
+    <title>Privacy Policy — Constellation</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        font-family: system-ui, sans-serif;
+        line-height: 1.6;
+      }
+      body {
+        max-width: 47rem;
+        margin: 2rem auto;
+        padding: 0 1.25rem 3rem;
+      }
+      h1,
+      h2 {
+        line-height: 1.3;
+      }
+      h2 {
+        margin-top: 2rem;
+      }
+      a {
+        color: inherit;
+        text-underline-offset: 0.2rem;
+      }
+      .muted {
+        opacity: 0.75;
+      }
+      li {
+        margin: 0.4rem 0;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <p><a href="https://constellation.taskyon.space/">Constellation</a></p>
+      <h1>Privacy Policy</h1>
+      <p class="muted">Last updated November 28, 2026</p>
+      <p>
+        Constellation is an open-source location-sharing application published by
+        <strong>Xyntopia LLC</strong>. It is designed to transmit location information between
+        consenting devices over encrypted peer-to-peer (P2P) connections.
+        <strong
+          >Constellation does not run a central database of people's live locations or location
+          histories.</strong
+        >
+        This does not mean that no information ever reaches infrastructure operated by us or other
+        providers.
+      </p>
+
+      <h2>What the app accesses and why</h2>
+      <ul>
+        <li>
+          <strong>Device location:</strong> When you choose to share, Constellation accesses your
+          device's location to send the precision and duration you approve to recipients holding an
+          authorized link. If you enable Android background sharing, this continues
+          <strong>when the app is closed or not in use</strong> until the share ends, is revoked, or
+          is paused by your settings or the operating system.
+        </li>
+        <li>
+          <strong>Camera:</strong> Used only when you choose to scan a QR code, including an
+          invitation. It is not used to record video.
+        </li>
+        <li>
+          <strong>Network and device state:</strong> Used for connectivity and battery-aware
+          operation.
+        </li>
+      </ul>
+      <p>
+        Background reception of <em>other people's</em> saved locations can run independently of
+        permission to access your own location. Receiving never automatically shares your location
+        back.
+      </p>
+
+      <h2>Where location data goes</h2>
+      <p>
+        Location observations travel to recipients you authorize using end-to-end encrypted P2P
+        connections. A network relay may forward ciphertext to connect devices across networks. The
+        relay does not have the keys to decrypt the location contents. Recipients can see, save,
+        photograph or disclose observations they receive; revoking a link cannot erase copies they
+        have already made.
+      </p>
+      <p>
+        Constellation itself does not send location observations to Xyntopia for central
+        location-history storage. An authorized device may retain location information locally as
+        described below.
+      </p>
+
+      <h2>Data stored on your device</h2>
+      <ul>
+        <li>
+          Saved share links, preferences, peer labels and cryptographic identity material are stored
+          in app/device storage, using platform-backed encrypted storage where supported.
+        </li>
+        <li>
+          The last received position may remain locally until you stop following, the authorization
+          expires, or it is revoked. For a link without a fixed expiration, this last position may
+          remain until you remove the follow.
+        </li>
+        <li>
+          Optional received-message diagnostics/history, when you enable them, are stored locally,
+          are limited to a rolling period of up to 24 hours, and can be cleared in the app.
+        </li>
+        <li>
+          Redacted troubleshooting logs may remain on your device across restarts. They are exported
+          only when you request to share them; review any exported file before sending it.
+        </li>
+      </ul>
+      <p>
+        Stop a share to cease publishing new observations; stop following to remove its saved
+        locally held state. Clear received-message history using its in-app control. Uninstalling
+        the app and clearing Android app storage also remove ordinary locally stored Constellation
+        data, subject to the operating system's backup behavior. The Android app disables normal
+        application backups.
+      </p>
+
+      <h2>Network metadata and external services</h2>
+      <p>
+        Direct peer connections expose connection metadata such as network addresses to the
+        participating peers. If a Taskyon relay is used, relay infrastructure and its network
+        providers can process IP addresses, peer identifiers, connection timestamps and
+        traffic/diagnostic metadata to operate and protect the service. The relay is not a central
+        location-data storage service. Taskyon's configured retention target for service logs is
+        <strong>seven days</strong>. Operational records can include security events, connection
+        metadata, errors and network diagnostics, but routine relay logging is designed to avoid
+        storing client identifiers. Journal and web-server logs are rotated, and the monitoring
+        database deletes expired records asynchronously, so deletion is not instantaneous at the
+        seven-day boundary. These changes must be deployed and verified before the target can be
+        considered an active guarantee; hosting providers, independently operated relays, network
+        operators and backups may have their own retention policies. We do not store the contents of
+        your location history on our servers.
+      </p>
+      <p>
+        Public map tiles are fetched from a map-hosting/storage provider, which can observe network
+        requests and IP addresses. Requests for map data may indirectly reveal which area of the map
+        is viewed. The hosted browser version is delivered through web infrastructure that can
+        likewise observe ordinary web access metadata. Constellation does not sell location data or
+        use it for advertising.
+      </p>
+
+      <h2>Who controls your data</h2>
+      <p>
+        You choose which shares to create, who may receive the link, the shared precision, and when
+        to pause or revoke. Some invitation types permit any bearer of the link to request access;
+        treat location links like passwords. Data a recipient legitimately received is under their
+        control and cannot be remotely erased. Relay connection metadata may be retained separately
+        for operational and security purposes.
+      </p>
+
+      <h2>Children and changes</h2>
+      <p>
+        Constellation is not directed at children. Parents and guardians should supervise use
+        involving minors. We may update this policy as infrastructure or app behavior changes and
+        will update the date above.
+      </p>
+
+      <h2>Contact</h2>
+      <p>
+        For privacy questions or requests, contact
+        <a href="mailto:info@xyntopia.com">info@xyntopia.com</a>. Do not include precise locations,
+        private invitation links or keys unless specifically required and agreed. Source code and
+        public issue reports: <a href="https://github.com/yeus/constellation">GitHub</a>.
+      </p>
+    </main>
+  </body>
+</html>

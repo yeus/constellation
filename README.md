@@ -23,11 +23,11 @@ their browser without creating an account.
 > Constellation has no cloud database for locations and keeps no server-side
 > location history.
 >
-> While sharing, the app holds the latest position temporarily in memory on
-> participating devices; it does not save a location timeline. Private app
-> data such as saved links and sharing settings may be kept in protected
-> storage on your device. People you share with can still copy or save what
-> they see.
+> There is no centrally stored location timeline. The app may retain an
+> encrypted last-known position per followed peer and optional encrypted
+> received-message history for up to 24 hours **locally on your device**.
+> Saved links and sharing settings may also be kept in protected device
+> storage. People you share with can copy or save what they receive.
 
 > **Early release:** Constellation 0.1 is under active development. Background
 > updates can be delayed by battery settings, GPS availability, or connectivity.
@@ -101,12 +101,20 @@ Relays can see connection metadata, including network addresses, peer IDs,
 connection times, and traffic volume. Encryption does not hide that metadata.
 A relay operator could record it, or retain encrypted traffic, even though it
 cannot decrypt the location payloads. The app's lack of a central location
-history is not a promise that every network operator keeps no logs.
+history is not a promise that every network operator keeps no logs. The
+Taskyon-operated server configuration targets seven days of operational log
+retention; cleanup is asynchronous and the live rollout still requires
+verification. Independent network providers may keep their own records.
+
+For details, read the [Constellation privacy policy](https://constellation.taskyon.space/privacy/).
 
 ### What stays on your devices
 
-The app temporarily holds the latest location in memory; it does not save a
-location timeline. Saved links, active-share settings, and chosen peer names
+The app temporarily holds live location in memory; it does not maintain a
+server-side location timeline. A single last-known location per saved follow
+may remain encrypted on your device until the follow ends or is removed.
+Optional received-message history is encrypted locally and kept for up to 24
+hours when enabled. Saved links, active-share settings, and chosen peer names
 may remain in protected local storage so you can recover after a restart.
 Private nicknames stay local. Each new share form gets a fresh suggested name,
 which you can change or clear. It is not reused as a device-wide profile.

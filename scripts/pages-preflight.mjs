@@ -63,6 +63,10 @@ const assertStaticArtifact = () => {
   assert.ok(!bundle.includes('/ip4/127.0.0.1/tcp/9111/ws'), 'no local relay address')
   assert.ok(!bundle.includes('/workspace/'), 'no local workspace paths')
 
+  const privacy = readDist('privacy/index.html')
+  assert.match(privacy, /<title>Privacy Policy — Constellation<\/title>/)
+  assert.match(privacy, /Xyntopia LLC/)
+  assert.match(privacy, /info@xyntopia\.com/)
   assert.ok(fs.existsSync(path.join(distDir, 'legacy-compat.js')))
   assert.ok(fs.existsSync(path.join(distDir, 'map-assets', 'sprites', 'v4', 'light.json')))
 }
