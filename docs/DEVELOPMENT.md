@@ -298,20 +298,22 @@ yarn build:android:release:arm64-device
 ```
 
 Signing values and the temporary Gradle properties file remain outside Git.
-The resulting artifacts are
-`dist/constellation-android-release-arm64-v8a.apk` and its SHA-256 sidecar
-`dist/constellation-android-release-arm64-v8a.apk.sha256`.
-Before copying them there, the release command uses Android build tools to verify
-the APK signature and fails if verification fails or the verifier is missing.
-The checksum is generated only after that signature verification succeeds.
+The resulting artifacts are the signed
+`dist/constellation-android-release-arm64-v8a.apk` and
+`dist/constellation-android-release-arm64-v8a.aab`, each with a SHA-256
+sidecar. Before copying them, the release command verifies the APK signature
+with `apksigner` and the AAB JAR signature with `jarsigner`; missing or failed
+verification prevents publication. Tauri receives the deterministic per-release
+Android `versionCode` from `scripts/android-version-code.mjs`, allowing Play
+to distinguish alpha/RC/stable releases with the same core version.
 
 ## GitHub Actions releases
 
-| Workflow                      | Purpose                                                                                              | When it runs                                                                         |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| **Checks and Deploy Website** | Quality and browser checks; screenshot previews; deploys the website to GitHub Pages                 | Pull requests and pushes to `main`; Pages deployment runs only on pushes to `main`   |
-| **Build and Publish Apps**    | Builds Android APK, Linux AppImage and Flatpak, captures screenshots, and publishes a GitHub release | Tags matching `v*`                                                                   |
-| **CodeQL**                    | GitHub security analysis                                                                             | Configured separately in GitHub; no CodeQL workflow file is present in this checkout |
+| Workflow                      | Purpose                                                                                                                                                   | When it runs                                                                           |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| **Checks and Deploy Website** | Quality and browser checks; screenshot previews; deploys the website to GitHub Pages                                                                      | Pull requests and pushes to `main`; Pages deployment runs only on pushes to `main`     |
+| **Build and Publish Apps**    | Builds Android APK/AAB, Linux AppImage and Flatpak, captures screenshots, and publishes a GitHub release; optionally uploads the AAB to Play Open Testing | Tags matching `v*`; Play requires opt-in credentials and optional environment approval |
+| **CodeQL**                    | GitHub security analysis                                                                                                                                  | Configured separately in GitHub; no CodeQL workflow file is present in this checkout   |
 
 The website workflow lives in `.github/workflows/ci.yml`; the application release
 workflow lives in `.github/workflows/release.yml`. Screenshot previews run in a
@@ -407,8 +409,10 @@ creates a release commit and annotated local tag after confirmation. Use
 the current metadata. It prints the command to push the branch and tag, but does
 not push them. Browser build metadata and AppImage/Flatpak artifact names derive
 from `package.json`. During Android builds, the Tauri CLI regenerates the ignored
-`tauri.properties` with the configured application version and its derived version
-code; the release command does not edit that generated file directly.
+`tauri.properties` with the configured application version and the explicitly
+overridden, prerelease-aware Android version code; the release command does not
+edit that generated file directly. See [Google Play Open Testing](GOOGLE_PLAY_OPEN_TESTING.md)
+for the initial Play Console submission and CI activation steps.
 
 If the tag does not exist yet, the current version can be tagged as-is. For
 example, `yarn release 0.1.0` creates `v0.1.0` at the clean current commit

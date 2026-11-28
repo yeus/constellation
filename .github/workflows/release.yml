@@ -127,7 +127,7 @@ jobs:
           retention-days: 7
 
   android:
-    name: Build signed Android APK
+    name: Build signed Android APK and AAB
     needs: validate-tag
     runs-on: ubuntu-latest
     timeout-minutes: 90
@@ -172,7 +172,7 @@ jobs:
       - name: Install dependencies
         run: corepack yarn install --immutable
 
-      - name: Build signed Android APK
+      - name: Build signed Android APK and AAB
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -183,13 +183,15 @@ jobs:
           export NDK_HOME="$ANDROID_NDK_HOME"
           corepack yarn build:android:release
 
-      - name: Upload Android APK
+      - name: Upload Android APK and AAB
         uses: actions/upload-artifact@v4
         with:
           name: release-android
           path: |
             dist/constellation-android-release-arm64-v8a.apk
             dist/constellation-android-release-arm64-v8a.apk.sha256
+            dist/constellation-android-release-arm64-v8a.aab
+            dist/constellation-android-release-arm64-v8a.aab.sha256
           if-no-files-found: error
           retention-days: 7
 
@@ -257,9 +259,11 @@ jobs:
           appimage="$(find release-assets -maxdepth 1 -type f -name '*.AppImage' -print -quit)"
           flatpak="$(find release-assets -maxdepth 1 -type f -name '*.flatpak' -print -quit)"
           apk="$(find release-assets -maxdepth 1 -type f -name '*.apk' -print -quit)"
+          aab="$(find release-assets -maxdepth 1 -type f -name '*.aab' -print -quit)"
           test -s "$appimage"
           test -s "$flatpak"
           test -s "$apk"
+          test -s "$aab"
           test -s "release-assets/constellation-welcome.png"
           test -s "release-assets/constellation-share.png"
           test -s "release-assets/constellation-following.png"
@@ -269,6 +273,7 @@ jobs:
               "$(basename "$appimage")" \
               "$(basename "$flatpak")" \
               "$(basename "$apk")" \
+              "$(basename "$aab")" \
               > SHA256SUMS
           )
 
@@ -276,3 +281,67 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: scripts/publish-github-release.sh release-assets "$GITHUB_REF_NAME"
+
+  google-play-open-testing:
+    name: Publish to Google Play Open Testing
+    needs: publish
+    # No Google Play publishing for v0.1.5, even if the opt-in variable is set.
+    # Play onboarding begins with v0.1.6; APK/AAB release artifacts are unchanged.
+    if: ${{ vars.GOOGLE_PLAY_OPEN_TESTING_ENABLED == 'true' && !startsWith(github.ref_name, 'v0.1.5') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: google-play-open-testing
+    concurrency:
+      group: google-play-open-testing
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    steps:
+      - name: Download verified release AAB
+        uses: actions/download-artifact@v4
+        with:
+          name: release-android
+          path: release-assets
+
+      - name: Verify AAB checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd release-assets
+          sha256sum --check constellation-android-release-arm64-v8a.aab.sha256
+
+      - name: Setup Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3'
+
+      - name: Install pinned fastlane
+        run: gem install fastlane --version 2.242.0 --no-document
+
+      - name: Publish AAB to open testing (beta track only)
+        shell: bash
+        env:
+          GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+          FASTLANE_SKIP_UPDATE_CHECK: '1'
+          FASTLANE_OPT_OUT_CRASH_REPORTING: '1'
+        run: |
+          set -euo pipefail
+          test -n "$GOOGLE_PLAY_SERVICE_ACCOUNT_JSON" || {
+            echo "Set GOOGLE_PLAY_SERVICE_ACCOUNT_JSON in the protected google-play-open-testing environment." >&2
+            exit 1
+          }
+          credential_file="$RUNNER_TEMP/google-play-service-account.json"
+          umask 077
+          printf '%s' "$GOOGLE_PLAY_SERVICE_ACCOUNT_JSON" > "$credential_file"
+          trap 'rm -f -- "$credential_file"' EXIT
+          jq -e '.type == "service_account" and (.client_email | type == "string")' "$credential_file" >/dev/null
+          fastlane supply \
+            --aab release-assets/constellation-android-release-arm64-v8a.aab \
+            --package_name space.taskyon.constellation \
+            --track beta \
+            --release_status completed \
+            --json_key "$credential_file" \
+            --skip_upload_metadata true \
+            --skip_upload_images true \
+            --skip_upload_screenshots true \
+            --skip_upload_changelogs true

@@ -97,5 +97,8 @@ cd "$repo_root"
 bash scripts/with-android-build-tools.sh \
   yarn tauri android build \
   --apk \
-  --target aarch64
+  --aab \
+  --target aarch64 \
+  --config "$(node scripts/android-version-code.mjs)"
 bash scripts/with-android-build-tools.sh node scripts/copy-android-apk.mjs release aarch64
+node scripts/copy-android-aab.mjs
