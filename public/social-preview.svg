@@ -25,7 +25,7 @@
   </g>
   <text x="84" y="411" fill="#f8fafc" font-family="Arial, sans-serif" font-size="60" font-weight="700">Constellation</text>
   <text x="86" y="466" fill="#c8d1df" font-family="Arial, sans-serif" font-size="27">Private location sharing</text>
-  <text x="86" y="516" fill="#93a1b5" font-family="Arial, sans-serif" font-size="20">Share a live location with people you trust.</text>
+  <text x="86" y="516" fill="#93a1b5" font-family="Arial, sans-serif" font-size="20"><tspan x="86" dy="0">Live location sharing without giving up your privacy.</tspan><tspan x="86" dy="28">Decentralized, encrypted, and open source.</tspan></text>
   <g transform="translate(747 136)">
     <circle cx="180" cy="180" r="145" fill="#182334" stroke="#35455b" stroke-width="2" />
     <circle cx="180" cy="180" r="102" fill="none" stroke="#f78f3b" stroke-opacity=".35" stroke-width="2" stroke-dasharray="5 9" />
