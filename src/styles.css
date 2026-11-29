@@ -212,6 +212,77 @@ button {
   letter-spacing: -0.02em;
 }
 
+.top-bar__downloads {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  pointer-events: auto;
+}
+
+.top-bar__downloads a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  min-height: 2.1rem;
+  padding: 0 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  backdrop-filter: blur(18px);
+  color: var(--text);
+  font-size: 0.7rem;
+  font-weight: 650;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.top-bar__downloads a:hover {
+  background: var(--surface-strong);
+}
+
+.top-bar__download--release {
+  border-color: var(--accent-border);
+  background: linear-gradient(135deg, var(--accent-soft), var(--surface) 72%);
+  box-shadow: 0 0 0 3px var(--accent-shadow);
+}
+
+.top-bar__download--release:hover {
+  background: linear-gradient(135deg, var(--accent-soft), var(--surface-strong) 72%);
+}
+
+.top-bar__download-icon {
+  flex: none;
+  width: 0.95rem;
+  height: 0.95rem;
+}
+
+.top-bar__download-icon--app {
+  border-radius: 0.22rem;
+  filter: drop-shadow(0 0 3px var(--accent-ring));
+}
+
+.top-bar__download-icon--android {
+  color: #3ddc84;
+}
+
+@media (max-width: 380px) {
+  .top-bar__downloads {
+    gap: 0.1rem;
+  }
+
+  .top-bar__downloads a {
+    gap: 0.16rem;
+    padding: 0 0.32rem;
+    font-size: 0.62rem;
+  }
+
+  .top-bar__download-icon {
+    width: 0.82rem;
+    height: 0.82rem;
+  }
+}
+
 .intro-note {
   position: absolute;
   z-index: 3;

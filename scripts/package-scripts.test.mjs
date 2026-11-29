@@ -39,6 +39,13 @@ test('names distributable builds by platform, mode, and target', () => {
   }
 })
 
+test('marks only the Pages build for its stable download shortcuts', () => {
+  assert.match(scripts['build:pages'], /VITE_CONSTELLATION_DEPLOYMENT=pages/)
+  for (const name of ['build', 'build:tauri:frontend', 'dev', 'dev:tauri:frontend']) {
+    assert.doesNotMatch(scripts[name], /VITE_CONSTELLATION_DEPLOYMENT/, name)
+  }
+})
+
 test('excludes temporary Android signing properties', () => {
   assert.equal(gitignore.includes('src-tauri/gen/android/**/keystore.properties'), true)
 })

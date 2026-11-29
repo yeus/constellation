@@ -111,6 +111,74 @@ const assertAppLinksConsistency = () => {
   }
 }
 
+const stableReleaseUrl = 'https://github.com/yeus/constellation/releases/latest'
+const stableAndroidApkUrl = `${stableReleaseUrl}/download/constellation-android-release-arm64-v8a.apk`
+
+const assertPagesDownloadLinks = async (page) => {
+  const downloads = page.getByRole('navigation', { name: 'Download Constellation' })
+  await downloads.waitFor({ state: 'visible', timeout: 30_000 })
+
+  const release = downloads.getByRole('link', {
+    name: 'Get app, latest stable release',
+  })
+  const apk = downloads.getByRole('link', { name: 'Get Android app, latest stable version' })
+  assert.equal(await release.getAttribute('href'), stableReleaseUrl)
+  assert.equal(await apk.getAttribute('href'), stableAndroidApkUrl)
+  assert.equal((await release.textContent()).trim(), 'Get app')
+  assert.equal((await apk.textContent()).trim(), 'Get Android app')
+  for (const link of [release, apk]) {
+    assert.equal(await link.getAttribute('target'), '_blank')
+    assert.match(await link.getAttribute('rel'), /\bnoopener\b/)
+    assert.match(await link.getAttribute('rel'), /\bnoreferrer\b/)
+  }
+
+  const releaseIcon = release.locator('img.top-bar__download-icon--app')
+  await releaseIcon.waitFor({ state: 'visible' })
+  assert.ok(
+    await releaseIcon.evaluate((icon) => icon.complete && icon.naturalWidth > 0),
+    'the stable-release shortcut must show the Constellation app icon',
+  )
+  const androidIcon = apk.locator('svg.top-bar__download-icon--android')
+  await androidIcon.waitFor({ state: 'visible' })
+  assert.equal(
+    await androidIcon.evaluate((icon) => getComputedStyle(icon).color),
+    'rgb(61, 220, 132)',
+    'the Android shortcut icon must use Android green',
+  )
+
+  const boxes = await Promise.all([
+    downloads.boundingBox(),
+    page.getByRole('button', { name: 'Open menu' }).boundingBox(),
+    page.getByRole('button', { name: 'Center on my location' }).boundingBox(),
+    page.locator('.brand-wordmark').boundingBox(),
+  ])
+  if (boxes.some((box) => !box)) throw new Error('Expected the complete top row.')
+  const [downloadsBox, menuBox, recenterBox, wordmarkBox] = boxes
+  const viewport = page.viewportSize()
+  if (!viewport) throw new Error('Expected a viewport for the top-row layout check.')
+  assert.ok(
+    Math.abs(downloadsBox.x + downloadsBox.width / 2 - viewport.width / 2) <= 1,
+    'the stable download links must be horizontally centered',
+  )
+  const overlaps = (first, second) =>
+    first.x < second.x + second.width &&
+    first.x + first.width > second.x &&
+    first.y < second.y + second.height &&
+    first.y + first.height > second.y
+  assert.equal(overlaps(downloadsBox, menuBox), false, 'downloads must clear the menu button')
+  assert.equal(
+    overlaps(downloadsBox, recenterBox),
+    false,
+    'downloads must clear the recenter control',
+  )
+  assert.equal(overlaps(downloadsBox, wordmarkBox), false, 'downloads must clear the wordmark')
+
+  await page.getByRole('button', { name: 'Open menu' }).click()
+  await downloads.waitFor({ state: 'hidden' })
+  await page.getByRole('button', { name: 'Close menu' }).click()
+  await downloads.waitFor({ state: 'visible' })
+}
+
 const startStaticServer = async () => {
   const requests = []
   const server = createServer((request, response) => {
@@ -186,6 +254,11 @@ const assertBuiltApp = async (browser, origin, requests) => {
     undefined,
     { timeout: 30_000 },
   )
+
+  const desktopViewport = page.viewportSize()
+  await page.setViewportSize({ width: 320, height: 640 })
+  await assertPagesDownloadLinks(page)
+  if (desktopViewport) await page.setViewportSize(desktopViewport)
 
   const unknownResponse = await boot(`${origin}/synthetic/unknown/path`)
   assert.equal(unknownResponse.status(), 404, 'unknown paths use the Pages 404 fallback')

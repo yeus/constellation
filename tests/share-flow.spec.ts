@@ -240,6 +240,13 @@ test('offers direct app downloads to Android and Linux web visitors', async ({ b
   }
 })
 
+test('keeps the Pages-only stable download shortcuts out of development builds', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await expect(page.getByRole('navigation', { name: 'Download Constellation' })).toHaveCount(0)
+})
+
 test('explains relay and local-storage limits in About', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('button', { name: 'Open menu' }).click()

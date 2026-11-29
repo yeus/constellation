@@ -20,7 +20,7 @@
     "dev": "yarn build:vendor && vite",
     "dev:tauri:frontend": "yarn build:vendor && vite --mode tauri",
     "build": "yarn build:vendor && vue-tsc --noEmit && vite build",
-    "build:pages": "VITE_CONSTELLATION_PUBLIC_URL=https://constellation.taskyon.space/ yarn build && node scripts/prepare-pages.mjs",
+    "build:pages": "VITE_CONSTELLATION_DEPLOYMENT=pages VITE_CONSTELLATION_PUBLIC_URL=https://constellation.taskyon.space/ yarn build && node scripts/prepare-pages.mjs",
     "test:pages": "yarn build:pages && node scripts/pages-preflight.mjs",
     "build:tauri:frontend": "yarn build:vendor && vue-tsc --noEmit && vite build --mode tauri",
     "build:desktop:release:appimage": "constellation-build-release-appimage",

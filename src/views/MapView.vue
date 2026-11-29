@@ -34,6 +34,51 @@
         <Menu aria-hidden="true" />
       </button>
       <span class="brand-wordmark">Constellation</span>
+      <nav
+        v-if="showStableDownloadLinks && !menuOpen"
+        class="top-bar__downloads"
+        aria-label="Download Constellation"
+      >
+        <a
+          class="top-bar__download top-bar__download--release"
+          :href="stableReleaseUrl"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Get app, latest stable release"
+        >
+          <img
+            :src="appIconUrl"
+            class="top-bar__download-icon top-bar__download-icon--app"
+            alt=""
+            aria-hidden="true"
+          />
+          <span>Get app</span>
+        </a>
+        <a
+          class="top-bar__download"
+          :href="stableAndroidApkUrl"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Get Android app, latest stable version"
+        >
+          <svg
+            class="top-bar__download-icon top-bar__download-icon--android"
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+          >
+            <path d="M5.5 15.2V10a6.5 6.5 0 0 1 13 0v5.2h-13Z" fill="currentColor" />
+            <path
+              d="m7.8 5-1.5-2.3M16.2 5l1.5-2.3"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+            />
+            <circle cx="9.4" cy="10.4" r=".85" fill="var(--surface-strong)" />
+            <circle cx="14.6" cy="10.4" r=".85" fill="var(--surface-strong)" />
+          </svg>
+          <span>Get Android app</span>
+        </a>
+      </nav>
       <button
         class="recenter-button"
         type="button"
@@ -936,6 +981,11 @@ const sessionLog = createSessionLog(Date.now, (entry) => {
 sessionLog.record({ level: 'info', event: 'app.started' })
 
 const isNative = '__TAURI_INTERNALS__' in window
+const stableReleaseUrl = 'https://github.com/yeus/constellation/releases/latest'
+const stableAndroidApkUrl = `${stableReleaseUrl}/download/constellation-android-release-arm64-v8a.apk`
+const appIconUrl = `${import.meta.env.BASE_URL}icon.svg`
+const showStableDownloadLinks =
+  import.meta.env.VITE_CONSTELLATION_DEPLOYMENT === 'pages' && !isNative
 const showNativeAppHint = !isNative && /Android|Linux/i.test(navigator.userAgent)
 const isAndroid = isNative && /Android/i.test(navigator.userAgent)
 const androidLocationApi = isAndroid ? createTauriAndroidLocationApi() : undefined
@@ -1106,10 +1156,7 @@ const openProjectLink = async (target: 'project' | 'release'): Promise<void> => 
       await invoke('android_open_project_link', { target })
       return
     }
-    const url =
-      target === 'project'
-        ? 'https://github.com/yeus/constellation'
-        : 'https://github.com/yeus/constellation/releases/latest'
+    const url = target === 'project' ? 'https://github.com/yeus/constellation' : stableReleaseUrl
     const opened = window.open(url, '_blank', 'noopener,noreferrer')
     if (!opened && !isNative) throw new Error('Your browser blocked the project link.')
   } catch (error) {

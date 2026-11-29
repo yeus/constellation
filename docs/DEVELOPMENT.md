@@ -96,10 +96,12 @@ Reproduce the whole Pages path locally before deploying:
 yarn test:pages
 ```
 
-`yarn build:pages` runs the production build with
-`VITE_CONSTELLATION_PUBLIC_URL=https://constellation.taskyon.space/` and then
-`prepare-pages.mjs`; `yarn test:pages` adds a preflight that asserts the SPA
-fallback, root-host asset paths, baked public URL, map assets, and Android App
+`yarn build:pages` runs the production build with the explicit
+`VITE_CONSTELLATION_DEPLOYMENT=pages` marker and
+`VITE_CONSTELLATION_PUBLIC_URL=https://constellation.taskyon.space/`, then
+`prepare-pages.mjs`; the marker enables the Pages-only stable-release and
+Android-app shortcuts in the map top bar. `yarn test:pages` adds a preflight
+that asserts the SPA fallback, root-host asset paths, baked public URL, map assets, and Android App
 Links consistency, then serves the built `dist/` with Pages-like 404 fallback
 through a dumb static server and checks boot, the synthetic fragment flow, and
 that the fragment never reaches the server. The GitHub Pages build and browser
