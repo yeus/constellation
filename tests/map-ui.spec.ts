@@ -622,7 +622,7 @@ test('shows oversized uncertainty avatars in the unified rail and preserves peer
       const allPeers = await openPeerList(viewer)
       await expect(allPeers.locator('details.peer-list__item')).toHaveCount(3)
       await allPeers.getByRole('button', { name: 'Close' }).click()
-      const introduction = viewer.getByRole('region', { name: 'Privacy introduction' })
+      const introduction = viewer.getByRole('region', { name: 'Constellation introduction' })
       if (await introduction.isVisible())
         await introduction.getByRole('button', { name: 'Got it' }).click()
       // Control the actual map surface geometry to exercise overflow with two real peers.

@@ -30,7 +30,7 @@ test('capture welcome, sharing choices, and two fictional followed locations', a
   if (!baseURL) throw new Error('Screenshots require the local app and relay.')
   await mkdir('.screenshots', { recursive: true })
   await page.goto('/')
-  await expect(page.getByRole('region', { name: 'Privacy introduction' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Constellation introduction' })).toBeVisible()
   await capture(page, 'welcome')
   await page.getByRole('button', { name: 'Got it' }).click()
   await openShareCreator(page)

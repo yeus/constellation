@@ -114,9 +114,10 @@ const assertAppLinksConsistency = () => {
 const stableReleaseUrl = 'https://github.com/yeus/constellation/releases/latest'
 const stableAndroidApkUrl = `${stableReleaseUrl}/download/constellation-android-release-arm64-v8a.apk`
 
-const assertPagesDownloadLinks = async (page) => {
+const assertTopRow = async (page, withIntroControl) => {
+  const actions = page.locator('.top-bar__actions')
   const downloads = page.getByRole('navigation', { name: 'Download Constellation' })
-  await downloads.waitFor({ state: 'visible', timeout: 30_000 })
+  await actions.waitFor({ state: 'visible', timeout: 30_000 })
 
   const release = downloads.getByRole('link', {
     name: 'Get app, latest stable release',
@@ -132,13 +133,13 @@ const assertPagesDownloadLinks = async (page) => {
     assert.match(await link.getAttribute('rel'), /\bnoreferrer\b/)
   }
 
-  const releaseIcon = release.locator('img.top-bar__download-icon--app')
+  const releaseIcon = release.locator('img.app-download__icon--app')
   await releaseIcon.waitFor({ state: 'visible' })
   assert.ok(
     await releaseIcon.evaluate((icon) => icon.complete && icon.naturalWidth > 0),
     'the stable-release shortcut must show the Constellation app icon',
   )
-  const androidIcon = apk.locator('svg.top-bar__download-icon--android')
+  const androidIcon = apk.locator('svg.app-download__icon--android')
   await androidIcon.waitFor({ state: 'visible' })
   assert.equal(
     await androidIcon.evaluate((icon) => getComputedStyle(icon).color),
@@ -147,36 +148,94 @@ const assertPagesDownloadLinks = async (page) => {
   )
 
   const boxes = await Promise.all([
-    downloads.boundingBox(),
+    actions.boundingBox(),
     page.getByRole('button', { name: 'Open menu' }).boundingBox(),
     page.getByRole('button', { name: 'Center on my location' }).boundingBox(),
     page.locator('.brand-wordmark').boundingBox(),
   ])
   if (boxes.some((box) => !box)) throw new Error('Expected the complete top row.')
-  const [downloadsBox, menuBox, recenterBox, wordmarkBox] = boxes
+  const [actionsBox, menuBox, recenterBox, wordmarkBox] = boxes
   const viewport = page.viewportSize()
   if (!viewport) throw new Error('Expected a viewport for the top-row layout check.')
   assert.ok(
-    Math.abs(downloadsBox.x + downloadsBox.width / 2 - viewport.width / 2) <= 1,
-    'the stable download links must be horizontally centered',
+    Math.abs(actionsBox.x + actionsBox.width / 2 - viewport.width / 2) <= 1,
+    'the download shortcuts and introduction control must be horizontally centered',
   )
   const overlaps = (first, second) =>
     first.x < second.x + second.width &&
     first.x + first.width > second.x &&
     first.y < second.y + second.height &&
     first.y + first.height > second.y
-  assert.equal(overlaps(downloadsBox, menuBox), false, 'downloads must clear the menu button')
+  assert.equal(overlaps(actionsBox, menuBox), false, 'downloads must clear the menu button')
   assert.equal(
-    overlaps(downloadsBox, recenterBox),
+    overlaps(actionsBox, recenterBox),
     false,
     'downloads must clear the recenter control',
   )
-  assert.equal(overlaps(downloadsBox, wordmarkBox), false, 'downloads must clear the wordmark')
+  assert.equal(overlaps(actionsBox, wordmarkBox), false, 'downloads must clear the wordmark')
+
+  const introControl = page.locator('.top-bar__intro')
+  if (withIntroControl) {
+    const buttonBox = await page
+      .getByRole('button', { name: 'What is Constellation?' })
+      .boundingBox()
+    if (!buttonBox) throw new Error('Expected the introduction control in the top row.')
+    assert.ok(
+      buttonBox.x >= actionsBox.x &&
+        buttonBox.x + buttonBox.width <= actionsBox.x + actionsBox.width + 1,
+      'the introduction control must stay inside the centered group',
+    )
+  } else {
+    assert.equal(
+      await introControl.count(),
+      1,
+      'the introduction control stays in the markup when the row is too narrow',
+    )
+    assert.equal(
+      await introControl.boundingBox(),
+      null,
+      'the introduction control must be hidden on the narrowest row',
+    )
+  }
 
   await page.getByRole('button', { name: 'Open menu' }).click()
-  await downloads.waitFor({ state: 'hidden' })
+  await actions.waitFor({ state: 'hidden' })
   await page.getByRole('button', { name: 'Close menu' }).click()
-  await downloads.waitFor({ state: 'visible' })
+  await actions.waitFor({ state: 'visible' })
+}
+
+const assertFirstVisitIntroduction = async (page) => {
+  const introduction = page.getByRole('region', { name: 'Constellation introduction' })
+  const introButton = page.getByRole('button', { name: 'What is Constellation?' })
+  await introduction.waitFor({ state: 'visible', timeout: 30_000 })
+  const copy = await introduction.textContent()
+  assert.match(copy ?? '', /Share a live location with the people you choose/)
+  assert.match(copy ?? '', /no account needed/)
+  assert.match(copy ?? '', /stop any link at any time/)
+  assert.match(copy ?? '', /end-to-end encrypted/)
+  assert.match(copy ?? '', /no central location history/)
+
+  // The introduction offers the same stable install shortcuts as the top row.
+  const introRelease = introduction.getByRole('link', {
+    name: 'Get app, latest stable release',
+  })
+  const introApk = introduction.getByRole('link', {
+    name: 'Get Android app, latest stable version',
+  })
+  await introRelease.waitFor({ state: 'visible' })
+  assert.equal(await introRelease.getAttribute('href'), stableReleaseUrl)
+  assert.equal(await introApk.getAttribute('href'), stableAndroidApkUrl)
+  assert.equal((await introRelease.textContent()).trim(), 'Get app')
+  assert.equal((await introApk.textContent()).trim(), 'Get Android app')
+
+  const gotIt = introduction.getByRole('button', { name: 'Got it' })
+  await gotIt.click()
+  await introduction.waitFor({ state: 'hidden' })
+
+  await introButton.click()
+  await introduction.waitFor({ state: 'visible' })
+  await gotIt.click()
+  await introduction.waitFor({ state: 'hidden' })
 }
 
 const startStaticServer = async () => {
@@ -225,6 +284,11 @@ const assertBuiltApp = async (browser, origin, requests) => {
       .getByRole('dialog', { name: 'Location link introduction' })
       .waitFor({ state: 'visible', timeout: 30_000 })
     assert.equal(await page.getByRole('region', { name: 'Location preview' }).count(), 0)
+    assert.equal(
+      await page.getByRole('region', { name: 'Constellation introduction' }).count(),
+      0,
+      'an incoming link must not open the first-visit introduction',
+    )
     assert.equal(await page.getByRole('button', { name: 'See location' }).count(), 1)
     assert.equal(await page.evaluate(() => location.hash), `#share=${fragment}`)
     const body = await page.textContent('body')
@@ -256,9 +320,21 @@ const assertBuiltApp = async (browser, origin, requests) => {
   )
 
   const desktopViewport = page.viewportSize()
+  await assertFirstVisitIntroduction(page)
+  await assertTopRow(page, true)
   await page.setViewportSize({ width: 320, height: 640 })
-  await assertPagesDownloadLinks(page)
+  await assertTopRow(page, false)
+  await page.setViewportSize({ width: 360, height: 640 })
+  await assertTopRow(page, true)
   if (desktopViewport) await page.setViewportSize(desktopViewport)
+
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await page.locator('.dock-peers').waitFor({ timeout: 60_000 })
+  assert.equal(
+    await page.getByRole('region', { name: 'Constellation introduction' }).count(),
+    0,
+    'the first-visit introduction must stay dismissed after a reload',
+  )
 
   const unknownResponse = await boot(`${origin}/synthetic/unknown/path`)
   assert.equal(unknownResponse.status(), 404, 'unknown paths use the Pages 404 fallback')

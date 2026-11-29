@@ -6863,10 +6863,11 @@ const main = async () => {
         'Android UI policy smoke startup',
       )
       const intro = await cdp.evaluate(
-        `document.querySelector('[aria-label="Privacy introduction"]')?.textContent ?? ''`,
+        `document.querySelector('[aria-label="Constellation introduction"]')?.textContent ?? ''`,
       )
-      assert.match(intro, /Direct when possible\. Encrypted between peers\./)
-      assert.match(intro, /end-to-end encrypted P2P connections/)
+      assert.match(intro, /Share a live location with the people you choose\./)
+      assert.match(intro, /no account needed/)
+      assert.match(intro, /end-to-end encrypted/)
       assert.match(intro, /no central location history/)
       assert.equal(await clickButton(cdp, 'How it works'), true)
       await waitFor(

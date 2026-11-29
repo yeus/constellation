@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import test from 'node:test'
 
 const about = fs.readFileSync('src/components/AboutSheet.vue', 'utf8')
+const mapView = fs.readFileSync('src/views/MapView.vue', 'utf8')
 const peers = fs.readFileSync('src/components/PeerListSheet.vue', 'utf8')
 const settings = fs.readFileSync('src/components/SettingsSheet.vue', 'utf8')
 const shareSheet = fs.readFileSync('src/components/ShareSheet.vue', 'utf8')
@@ -55,6 +56,16 @@ test('0.1 includes field fixes, uniform markers and executable sharing diagnosti
   }
   const mapRow = catalog.split('\n').find((line) => line.startsWith('maplibre-component,'))
   assert.match(mapRow, /own and followed/)
+})
+
+test('the first-visit introduction stays plain-language and keeps privacy limits honest', () => {
+  assert.match(mapView, /aria-label="Constellation introduction"/)
+  assert.match(mapView, /no account needed/i)
+  assert.match(mapView, /stop any link at any time/i)
+  assert.match(mapView, /no central location\s+history/i)
+  // A plain-language introduction must not upgrade the privacy claim into a promise.
+  assert.doesNotMatch(mapView, /anonymous/i)
+  assert.doesNotMatch(mapView, /cannot read your location|never stores anything/i)
 })
 
 test('README explains direct connections, relays and encryption limits', () => {

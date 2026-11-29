@@ -34,51 +34,26 @@
         <Menu aria-hidden="true" />
       </button>
       <span class="brand-wordmark">Constellation</span>
-      <nav
-        v-if="showStableDownloadLinks && !menuOpen"
-        class="top-bar__downloads"
-        aria-label="Download Constellation"
-      >
-        <a
-          class="top-bar__download top-bar__download--release"
-          :href="stableReleaseUrl"
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label="Get app, latest stable release"
+      <div v-if="showStableDownloadLinks && !menuOpen" class="top-bar__actions">
+        <nav aria-label="Download Constellation"><AppDownloadLinks /></nav>
+        <button
+          class="top-bar__intro"
+          type="button"
+          aria-label="What is Constellation?"
+          @click="openIntroduction"
         >
-          <img
-            :src="appIconUrl"
-            class="top-bar__download-icon top-bar__download-icon--app"
-            alt=""
-            aria-hidden="true"
-          />
-          <span>Get app</span>
-        </a>
-        <a
-          class="top-bar__download"
-          :href="stableAndroidApkUrl"
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label="Get Android app, latest stable version"
-        >
-          <svg
-            class="top-bar__download-icon top-bar__download-icon--android"
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-          >
-            <path d="M5.5 15.2V10a6.5 6.5 0 0 1 13 0v5.2h-13Z" fill="currentColor" />
+          <svg class="top-bar__intro-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="9.1" fill="none" stroke="currentColor" stroke-width="1.7" />
             <path
-              d="m7.8 5-1.5-2.3M16.2 5l1.5-2.3"
+              d="M12 10.7v5.6"
               stroke="currentColor"
-              stroke-width="1.5"
+              stroke-width="1.9"
               stroke-linecap="round"
             />
-            <circle cx="9.4" cy="10.4" r=".85" fill="var(--surface-strong)" />
-            <circle cx="14.6" cy="10.4" r=".85" fill="var(--surface-strong)" />
+            <circle cx="12" cy="7.5" r="1.1" fill="currentColor" />
           </svg>
-          <span>Get Android app</span>
-        </a>
-      </nav>
+        </button>
+      </div>
       <button
         class="recenter-button"
         type="button"
@@ -307,36 +282,42 @@
       @close="diagnosticsOpen = false"
     />
 
-    <section v-if="introOpen" class="intro-note" role="region" aria-label="Privacy introduction">
-      <p class="eyebrow">Private location sharing</p>
-      <strong>Direct when possible. Encrypted between peers.</strong>
+    <section
+      v-if="introOpen"
+      class="intro-note"
+      role="region"
+      aria-label="Constellation introduction"
+    >
+      <p class="eyebrow">Constellation · by Xyntopia</p>
+      <h2>Share a live location with the people you choose.</h2>
       <p>
-        Constellation uses end-to-end encrypted P2P connections, sometimes through a relay. There is
+        Constellation is a free, open-source app. Create a private link or QR code and send it to
+        someone you trust. They follow you on a map in their browser — no account needed.
+      </p>
+      <p>
+        You decide how precise it is and how long it lasts, and you can stop any link at any time.
+        Updates travel between devices end-to-end encrypted, directly where possible, and there is
         no central location history.
       </p>
       <div v-if="showNativeAppHint" class="intro-note__downloads">
         <p>
-          On Android or Linux? The native apps add features. The Android app can keep sharing in the
-          background.
+          The Android and Linux apps have more features than the browser version, including
+          background sharing on Android.
         </p>
-        <a
-          href="https://github.com/yeus/constellation/releases/latest"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          Get Android and Linux apps
-        </a>
+        <AppDownloadLinks />
       </div>
       <div class="intro-note__actions">
-        <button type="button" @click="openAbout">How it works</button>
-        <a
-          href="https://github.com/yeus/constellation#how-constellation-protects-your-privacy"
-          target="_blank"
-          rel="noopener noreferrer"
-          @click="isAndroid && ($event.preventDefault(), openProjectLink('project'))"
-          >More information</a
-        >
-        <button type="button" @click="dismissIntro">Got it</button>
+        <button class="primary-action" type="button" @click="dismissIntro">Got it</button>
+        <div class="intro-note__links">
+          <button type="button" @click="openAbout">How it works</button>
+          <a
+            href="https://github.com/yeus/constellation#how-constellation-protects-your-privacy"
+            target="_blank"
+            rel="noopener noreferrer"
+            @click="isAndroid && ($event.preventDefault(), openProjectLink('project'))"
+            >More information</a
+          >
+        </div>
       </div>
     </section>
 
@@ -875,6 +856,7 @@ import DiagnosticsSheet from '../components/DiagnosticsSheet.vue'
 import SharingDiagnosticsSheet from '../components/SharingDiagnosticsSheet.vue'
 import CloseIcon from '../components/icons/CloseIcon.vue'
 import AboutSheet from '../components/AboutSheet.vue'
+import AppDownloadLinks from '../components/AppDownloadLinks.vue'
 import PeerListSheet from '../components/PeerListSheet.vue'
 import DeviceComparisonSheet from '../components/DeviceComparisonSheet.vue'
 import ShareReadySheet from '../components/ShareReadySheet.vue'
@@ -908,6 +890,7 @@ import {
   ensureAndroidLocationPermission,
 } from '../location/android.ts'
 import { subscribeTauriDeepLinks } from '../platform/deepLinks.ts'
+import { stableReleaseUrl } from '../platform/appLinks.ts'
 import { invitationFromSharedText } from '../platform/sharedText.ts'
 import {
   acknowledgeUntilRevoked,
@@ -981,9 +964,6 @@ const sessionLog = createSessionLog(Date.now, (entry) => {
 sessionLog.record({ level: 'info', event: 'app.started' })
 
 const isNative = '__TAURI_INTERNALS__' in window
-const stableReleaseUrl = 'https://github.com/yeus/constellation/releases/latest'
-const stableAndroidApkUrl = `${stableReleaseUrl}/download/constellation-android-release-arm64-v8a.apk`
-const appIconUrl = `${import.meta.env.BASE_URL}icon.svg`
 const showStableDownloadLinks =
   import.meta.env.VITE_CONSTELLATION_DEPLOYMENT === 'pages' && !isNative
 const showNativeAppHint = !isNative && /Android|Linux/i.test(navigator.userAgent)
@@ -2418,6 +2398,10 @@ const selectMapFamily = (family: MapFamily): void => {
 }
 const openAbout = (): void => {
   aboutOpen.value = true
+  menuOpen.value = false
+}
+const openIntroduction = (): void => {
+  introOpen.value = true
   menuOpen.value = false
 }
 const openBrowserDiagnostics = (): void => {

@@ -26,10 +26,16 @@ test('rejects an expired pasted link before opening a viewer session', async ({ 
   await expect(page.getByText('Seeing 1')).toHaveCount(0)
 })
 
-test('introduces encrypted P2P sharing and keeps the note dismissed', async ({ page }) => {
+test('introduces Constellation in plain language and keeps the note dismissed', async ({
+  page,
+}) => {
   await page.goto('/')
 
-  const introduction = page.getByRole('region', { name: 'Privacy introduction' })
+  const introduction = page.getByRole('region', { name: 'Constellation introduction' })
+  await expect(introduction).toContainText('Constellation · by Xyntopia')
+  await expect(introduction).toContainText('Share a live location with the people you choose.')
+  await expect(introduction).toContainText('no account needed')
+  await expect(introduction).toContainText('stop any link at any time')
   await expect(introduction).toContainText('end-to-end encrypted')
   await expect(introduction).toContainText('no central location history')
   await expect(introduction.getByRole('link', { name: 'More information' })).toHaveAttribute(
@@ -45,6 +51,26 @@ test('introduces encrypted P2P sharing and keeps the note dismissed', async ({ p
   await openShareCreator(page)
   await expect(page.getByRole('dialog')).toContainText(/end-to-end encrypted/i)
   await expect(page.getByRole('dialog')).toContainText(/no central location storage/i)
+})
+
+test('keeps the introduction out of the way when someone arrives through a share link', async ({
+  page,
+}) => {
+  const invitation = await createShareInvitation({
+    baseUrl: 'http://127.0.0.1:4173/',
+    sourcePeerId: 'synthetic-source',
+    addresses: ['/dns4/relay.example/tcp/443/wss/p2p/synthetic'],
+    expiresAt: Date.now() + 3_600_000,
+    randomBytes: (length) => Uint8Array.from({ length }, (_, index) => index + 1),
+  })
+  const introduction = page.getByRole('region', { name: 'Constellation introduction' })
+  await page.goto(invitation.url)
+  await expect(page.getByRole('dialog', { name: 'Location link introduction' })).toBeVisible()
+  await expect(introduction).toHaveCount(0)
+
+  // The visitor's first visit stays unread, so a later visit without a link still introduces it.
+  await page.goto('/')
+  await expect(introduction).toBeVisible()
 })
 
 test('share setup keeps link choices on one page and explains privacy without losing the draft', async ({
@@ -210,15 +236,23 @@ test('offers direct app downloads to Android and Linux web visitors', async ({ b
     const page = await context.newPage()
     await page.goto('/')
 
-    const introduction = page.getByRole('region', { name: 'Privacy introduction' })
-    const downloadLink = introduction.getByRole('link', { name: 'Get Android and Linux apps' })
+    const introduction = page.getByRole('region', { name: 'Constellation introduction' })
+    const releaseLink = introduction.getByRole('link', { name: 'Get app, latest stable release' })
+    const androidLink = introduction.getByRole('link', {
+      name: 'Get Android app, latest stable version',
+    })
     if (expectsHint) {
-      await expect(introduction, name).toContainText(
-        'Android app can keep sharing in the background',
+      await expect(introduction, name).toContainText('have more features than the browser version')
+      await expect(releaseLink, name).toHaveText('Get app')
+      await expect(releaseLink, name).toHaveAttribute('href', releasesUrl)
+      await expect(androidLink, name).toHaveText('Get Android app')
+      await expect(androidLink, name).toHaveAttribute(
+        'href',
+        `${releasesUrl}/download/constellation-android-release-arm64-v8a.apk`,
       )
-      await expect(downloadLink).toHaveAttribute('href', releasesUrl)
     } else {
-      await expect(downloadLink, name).toHaveCount(0)
+      await expect(releaseLink, name).toHaveCount(0)
+      await expect(androidLink, name).toHaveCount(0)
     }
 
     await page.evaluate(() => {
@@ -245,6 +279,7 @@ test('keeps the Pages-only stable download shortcuts out of development builds',
 }) => {
   await page.goto('/')
   await expect(page.getByRole('navigation', { name: 'Download Constellation' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'What is Constellation?' })).toHaveCount(0)
 })
 
 test('explains relay and local-storage limits in About', async ({ page }) => {

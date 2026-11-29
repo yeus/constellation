@@ -212,14 +212,44 @@ button {
   letter-spacing: -0.02em;
 }
 
-.top-bar__downloads {
+.top-bar__actions {
   display: flex;
   align-items: center;
   gap: 0.3rem;
   pointer-events: auto;
 }
 
-.top-bar__downloads a {
+.app-downloads {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.top-bar__intro {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.1rem;
+  height: 2.1rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  backdrop-filter: blur(18px);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.top-bar__intro:hover {
+  background: var(--surface-strong);
+  color: var(--text);
+}
+
+.top-bar__intro-icon {
+  width: 0.95rem;
+  height: 0.95rem;
+}
+
+.app-downloads a {
   display: inline-flex;
   align-items: center;
   gap: 0.28rem;
@@ -237,49 +267,65 @@ button {
   white-space: nowrap;
 }
 
-.top-bar__downloads a:hover {
+.app-downloads a:hover {
   background: var(--surface-strong);
 }
 
-.top-bar__download--release {
+.app-download--release {
   border-color: var(--accent-border);
   background: linear-gradient(135deg, var(--accent-soft), var(--surface) 72%);
   box-shadow: 0 0 0 3px var(--accent-shadow);
 }
 
-.top-bar__download--release:hover {
+.app-download--release:hover {
   background: linear-gradient(135deg, var(--accent-soft), var(--surface-strong) 72%);
 }
 
-.top-bar__download-icon {
+.app-download__icon {
   flex: none;
   width: 0.95rem;
   height: 0.95rem;
 }
 
-.top-bar__download-icon--app {
+.app-download__icon--app {
   border-radius: 0.22rem;
   filter: drop-shadow(0 0 3px var(--accent-ring));
 }
 
-.top-bar__download-icon--android {
+.app-download__icon--android {
   color: #3ddc84;
 }
 
 @media (max-width: 380px) {
-  .top-bar__downloads {
+  .top-bar__actions,
+  .app-downloads {
     gap: 0.1rem;
   }
 
-  .top-bar__downloads a {
+  .app-downloads a {
     gap: 0.16rem;
     padding: 0 0.32rem;
     font-size: 0.62rem;
   }
 
-  .top-bar__download-icon {
+  .app-download__icon,
+  .top-bar__intro-icon {
     width: 0.82rem;
     height: 0.82rem;
+  }
+
+  .top-bar__intro {
+    width: 1.85rem;
+    height: 1.85rem;
+  }
+}
+
+/* Below 360 px the centered downloads row has no room for a third control, and the
+   pills already depend on whatever font the device installs. First visits still see
+   the introduction; only the repeated entry point is dropped. */
+@media (max-width: 359px) {
+  .top-bar__intro {
+    display: none;
   }
 }
 
@@ -289,12 +335,20 @@ button {
   top: 50%;
   left: 50%;
   width: min(20rem, calc(100% - 2rem));
+  max-height: calc(100% - 7rem);
+  overflow-y: auto;
   padding: 1rem;
   border: 1px solid var(--border);
   border-radius: 0.9rem;
   background: var(--surface-strong);
   box-shadow: 0 0.6rem 1.8rem var(--sheet-shadow);
   transform: translate(-50%, -50%);
+}
+
+.intro-note h2 {
+  margin: 0 0 0.45rem;
+  font-size: 0.98rem;
+  line-height: 1.3;
 }
 
 .intro-note p:not(.eyebrow) {
@@ -307,30 +361,38 @@ button {
   margin-top: 0.65rem;
 }
 
-.intro-note__downloads a {
-  color: var(--accent);
-  font-size: 0.85rem;
-  font-weight: 650;
+.intro-note__actions {
+  display: grid;
+  gap: 0.55rem;
+  margin-top: 0.85rem;
 }
 
-.intro-note__actions {
+.intro-note .primary-action {
+  min-height: 2.6rem;
+  border-radius: 0.65rem;
+  font-size: 0.88rem;
+}
+
+.intro-note__links {
   display: flex;
   flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 0.5rem;
+  justify-content: center;
+  gap: 0.35rem 1rem;
 }
 
-.intro-note__actions :is(button, a) {
-  display: inline-flex;
-  align-items: center;
-  color: inherit;
-  text-decoration: none;
-  min-height: 2.2rem;
-  padding: 0 0.6rem;
+.intro-note__links :is(button, a) {
+  padding: 0;
   border: 0;
-  border-radius: 0.5rem;
-  background: var(--control-fill);
+  background: none;
+  color: var(--muted);
+  font-size: 0.78rem;
+  text-decoration: underline;
+  text-underline-offset: 0.16rem;
   cursor: pointer;
+}
+
+.intro-note__links :is(button, a):hover {
+  color: var(--text);
 }
 
 .app-menu {
