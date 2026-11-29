@@ -14,14 +14,29 @@ test('Android defaults to saver instead of opt-out high-frequency sampling', () 
   assert.match(service, /SAVER_UPDATE_INTERVAL_MS = 30_000L/)
 })
 
-test('native location watcher stops when nobody is connected and resumes when a viewer arrives', () => {
-  assert.match(service, /if \(lastViewerCount == 0 \|\| allKnownSharesPaused\(\)\) return/)
+test('visible map acquires location independently of viewer demand; hidden idle shares do not', () => {
+  assert.match(service, /private fun needsLocation\(shares: JSONArray\?\): Boolean/)
   assert.match(
     service,
-    /publishingShareCount\(shares\) == 0 \|\| lastViewerCount == 0 \|\| !permitted/,
+    /appVisible \|\| \(publishingShareCount\(shares\) > 0 && lastViewerCount > 0\)/,
   )
+  assert.match(service, /if \(!needsLocation\(lastShares\)\) return/)
+  assert.match(service, /if \(!needsLocation\(shares\) \|\| !permitted\)/)
   assert.match(service, /watchRequested &&[\s\S]{0,140}appliedSampling !=/)
   assert.match(service, /if \(cancelRefresh\) clearRefresh\(\)/)
+})
+
+test('stalled native watch retries with bounded one-shot and routes result to existing observer', () => {
+  const bridge = fs.readFileSync('src/android/backgroundEntry.ts', 'utf8')
+  const map = fs.readFileSync('src/views/MapView.vue', 'utf8')
+  assert.match(service, /requestFreshLocation\(preferGps = true\)/)
+  assert.match(service, /mainHandler\.removeCallbacks\(watchFixTimeout\)/)
+  assert.match(service, /mainHandler\.postDelayed\(timeout, 20_000L\)/)
+  assert.match(bridge, /refreshObserver \?\? state\.observers\.positionObserver/)
+  assert.match(
+    map,
+    /if \(backgroundStatus\.value\?\.shares\.length\) \{\s*void backgroundSharing\?\.setVisible\(true\)/,
+  )
 })
 
 test('background sharing watches only one provider; precise grants select GPS only for exact shares', () => {
@@ -79,7 +94,7 @@ test('network-only option never falls back to GPS for background watches or fres
   assert.match(service, /allowFallback = !networkOnlyLocationRequested\(\)/)
   assert.match(
     service,
-    /networkOnlyLocationRequested\(\),\s*locationGrant\(this\) == "fine",\s*shareObjects\(lastShares\)/,
+    /networkOnlyLocationRequested\(\),\s*locationGrant\(this\) == "fine",\s*preferGps \|\| shareObjects\(lastShares\)/,
   )
 })
 

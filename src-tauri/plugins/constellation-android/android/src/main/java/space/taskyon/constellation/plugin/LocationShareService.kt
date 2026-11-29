@@ -251,6 +251,20 @@ class LocationShareService : Service(), LocationListener {
   private var refreshCancellation: CancellationSignal? = null
   private var refreshListener: LocationListener? = null
   private var refreshTimeout: Runnable? = null
+  private val watchFixTimeout = Runnable {
+    if (locationManager != null && needsLocation(lastShares) &&
+      (appVisible || canPublishRequestedInBackground())) {
+      journal.record("location.watch.timeout", "visible=$appVisible")
+      if (refreshManager == null) requestFreshLocation(preferGps = true)
+      scheduleWatchFixTimeout()
+    }
+  }
+
+  private fun scheduleWatchFixTimeout() {
+    mainHandler.removeCallbacks(watchFixTimeout)
+    val delay = if (appVisible) 30_000L else backgroundIntervalMinutes * 60_000L + 60_000L
+    mainHandler.postDelayed(watchFixTimeout, delay)
+  }
 
   override fun onCreate() {
     super.onCreate()
@@ -545,6 +559,8 @@ class LocationShareService : Service(), LocationListener {
   override fun onBind(intent: Intent?): IBinder? = null
 
   override fun onLocationChanged(location: Location) {
+    if (locationManager == null) return
+    scheduleWatchFixTimeout()
     sendPosition(location, "location")
   }
 
@@ -953,9 +969,9 @@ class LocationShareService : Service(), LocationListener {
 
   private fun startLocationUpdates() {
     watchRequested = true
-    // An open invitation is not a reason to keep GPS awake. The authenticated
-    // subscription path requests a fresh fix when the first viewer arrives.
-    if (lastViewerCount == 0 || allKnownSharesPaused()) return
+    // A visible map needs its own position even without an authorized viewer.
+    // Hidden invitations alone must not keep the location hardware awake.
+    if (!needsLocation(lastShares)) return
     // Desired background policy is not a substitute for Android permission.
     // Run only in the foreground until all required OS grants are available.
     if (!appVisible && !canPublishRequestedInBackground()) {
@@ -988,6 +1004,8 @@ class LocationShareService : Service(), LocationListener {
       allowFallback = !networkOnlyLocationRequested(),
     )) {
       locationManager = manager
+      journal.record("location.watch.registered", "preferred=$preferredProvider;visible=$appVisible")
+      scheduleWatchFixTimeout()
       if (!appVisible && sampling == "saver") {
         // Passive fixes do not wake GPS; meaningful motion can be sent early.
         val movement = androidLocationListener(onLocationChanged = { sendPosition(it, "location") })
@@ -996,13 +1014,14 @@ class LocationShareService : Service(), LocationListener {
             movement, Looper.getMainLooper())
         }.isSuccess) passiveMovementListener = movement
       }
-      appliedSampling = "$sampling:$preferredProvider:${networkOnlyLocationRequested()}:$backgroundIntervalMinutes"
+      appliedSampling = "$sampling:$preferredProvider:${networkOnlyLocationRequested()}:$backgroundIntervalMinutes:$appVisible"
     } else {
       send(JSONObject().put("type", "location-error").put("code", 2))
     }
   }
 
   private fun stopLocationUpdates(cancelRefresh: Boolean = true) {
+    mainHandler.removeCallbacks(watchFixTimeout)
     if (cancelRefresh) clearRefresh()
     locationManager?.let { manager ->
       runCatching { manager.removeUpdates(this) }
@@ -1053,10 +1072,9 @@ class LocationShareService : Service(), LocationListener {
   private fun publishingShareCount(shares: JSONArray?): Int =
     shareObjects(shares).count { it.isNull("paused") }
 
-  private fun allKnownSharesPaused(): Boolean {
-    val shares = lastShares ?: return false
-    return shares.length() > 0 && publishingShareCount(shares) == 0
-  }
+  private fun needsLocation(shares: JSONArray?): Boolean =
+    appVisible || (publishingShareCount(shares) > 0 && lastViewerCount > 0)
+
 
   private fun intervalFor(sampling: String): Long =
     if (!appVisible && sampling == "saver") backgroundIntervalMinutes * 60_000L
@@ -1100,10 +1118,10 @@ class LocationShareService : Service(), LocationListener {
     ShareServiceContract.networkRestriction = restriction
     ShareServiceContract.sampling = sampling
     val permitted = appVisible || canPublishRequestedInBackground()
-    if (publishingShareCount(shares) == 0 || lastViewerCount == 0 || !permitted) {
+    if (!needsLocation(shares) || !permitted) {
       if (locationManager != null || refreshManager != null) stopLocationUpdates()
     } else if (watchRequested &&
-      (locationManager == null || appliedSampling != "$sampling:${preferredLocationProvider(shares)}:${networkOnlyLocationRequested()}:$backgroundIntervalMinutes")) {
+      (locationManager == null || appliedSampling != "$sampling:${preferredLocationProvider(shares)}:${networkOnlyLocationRequested()}:$backgroundIntervalMinutes:$appVisible")) {
       stopLocationUpdates(cancelRefresh = false)
       startLocationUpdates()
     }
@@ -1126,19 +1144,21 @@ class LocationShareService : Service(), LocationListener {
     refreshManager = null
   }
 
-  private fun requestFreshLocation() {
+  private fun requestFreshLocation(preferGps: Boolean = false) {
     if (!appVisible && !canPublishRequestedInBackground()) {
       journal.record("location.policy.fallback", "mode=refresh-foreground-only")
       return
     }
-    if (allKnownSharesPaused()) return
+    if (!needsLocation(lastShares)) return
     if (locationGrant(this) == "none") return
     val manager = locationManager ?: getSystemService(LocationManager::class.java)
     val provider = preferredOneShotLocationProvider(
       availableLocationProviders(manager),
       networkOnlyLocationRequested(),
       locationGrant(this) == "fine",
-      shareObjects(lastShares).any { it.isNull("paused") && it.optString("precision") == "exact" && appVisible },
+      preferGps || shareObjects(lastShares).any {
+        it.isNull("paused") && it.optString("precision") == "exact" && appVisible
+      },
     ) ?: return
     journal.record("location.refresh", "provider=${if (provider == LocationManager.GPS_PROVIDER) "gps" else "network"}")
     clearRefresh()
@@ -1146,13 +1166,19 @@ class LocationShareService : Service(), LocationListener {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
       val cancellation = CancellationSignal()
       refreshCancellation = cancellation
-      val timeout = Runnable { clearRefresh() }
+      val timeout = Runnable {
+        journal.record("location.refresh.timeout", "provider=$provider")
+        clearRefresh()
+      }
       refreshTimeout = timeout
       mainHandler.postDelayed(timeout, 20_000L)
       runCatching {
         manager.getCurrentLocation(provider, cancellation, mainExecutor) { location ->
+          if (refreshCancellation !== cancellation) return@getCurrentLocation
           clearRefresh()
-          if (location != null) sendPosition(location, "location-refresh-result")
+          if (location != null) {
+            sendPosition(location, "location-refresh-result")
+          } else journal.record("location.refresh.empty", "provider=$provider")
         }
       }.onFailure { clearRefresh() }
       return
@@ -1162,7 +1188,10 @@ class LocationShareService : Service(), LocationListener {
       sendPosition(location, "location-refresh-result")
     })
     refreshListener = listener
-    val timeout = Runnable { clearRefresh() }
+    val timeout = Runnable {
+      journal.record("location.refresh.timeout", "provider=$provider")
+      clearRefresh()
+    }
     refreshTimeout = timeout
     mainHandler.postDelayed(timeout, 20_000L)
     runCatching { manager.requestSingleUpdate(provider, listener, Looper.getMainLooper()) }

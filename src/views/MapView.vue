@@ -2472,7 +2472,11 @@ const centerOnOwnLocation = (): void => {
   selectedFollowId.value = undefined
   setIncomingSensorDeferral(false)
   if (!ownObservation.value) {
-    locationSource.start()
+    if (backgroundStatus.value?.shares.length) {
+      void backgroundSharing?.setVisible(true).catch(() => undefined)
+    } else {
+      locationSource.start()
+    }
     localError.value = 'Waiting for your location…'
     return
   }

@@ -311,10 +311,13 @@ const handleTransientCommand = (
     case 'location':
       state.observers.positionObserver?.(command.position)
       return true
-    case 'location-refresh-result':
-      state.observers.refreshObserver?.(command.position)
+    case 'location-refresh-result': {
+      // Native watchdog refreshes may arrive without a pending JS one-shot.
+      const observer = state.observers.refreshObserver ?? state.observers.positionObserver
       state.observers.refreshObserver = undefined
+      observer?.(command.position)
       return true
+    }
     case 'location-error':
       state.observers.errorObserver?.({ code: command.code })
       return true
