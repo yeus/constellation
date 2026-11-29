@@ -1308,6 +1308,22 @@ test('Android sharing preferences stay editable with missing permissions and sho
     }).mount(container)
   })
   const setup = page.getByRole('dialog', { name: 'Set up sharing' })
+  for (const width of [320, 375]) {
+    await page.setViewportSize({ width, height: 720 })
+    const overflowingRows = await setup.locator('.android-policy-row').evaluateAll((rows) =>
+      rows
+        .filter((row) => {
+          const button = row.querySelector('button')
+          return (
+            !button ||
+            button.getBoundingClientRect().right > row.getBoundingClientRect().right + 1 ||
+            row.scrollWidth > row.clientWidth + 1
+          )
+        })
+        .map((row) => row.querySelector('strong')?.textContent),
+    )
+    expect(overflowingRows, `Permission actions overflow at ${width}px`).toEqual([])
+  }
   const backgroundFollowing = setup.getByRole('checkbox', {
     name: "Keep receiving saved peers' locations in the background",
   })

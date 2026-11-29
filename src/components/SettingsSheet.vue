@@ -484,8 +484,17 @@ fieldset:disabled {
 .android-policy-row p {
   margin: 0.1rem 0 0;
 }
+.android-policy-row > div {
+  flex: 1 1 0;
+  min-width: 0;
+}
 .android-policy-row button {
-  flex-shrink: 0;
+  flex: 0 1 auto;
+  width: auto;
+  max-width: 100%;
+  min-width: 0;
+  margin-top: 0;
+  padding-inline: 0.75rem;
 }
 .policy-warning {
   color: var(--danger, var(--text));
