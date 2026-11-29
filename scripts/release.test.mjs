@@ -253,8 +253,6 @@ test('AppStream uses tilde prerelease ordering through stable promotion', (conte
   const promoted = runRelease(root, stable, '--yes')
   assert.equal(promoted.status, 0, promoted.stderr)
   const metainfo = fs.readFileSync(metainfoPath, 'utf8')
-  assert.ok(
-    metainfo.indexOf(`version="${stable}"`) < metainfo.indexOf(`version="${stable}~rc.1"`),
-  )
+  assert.ok(metainfo.indexOf(`version="${stable}"`) < metainfo.indexOf(`version="${stable}~rc.1"`))
   assert.equal(runRelease(root, '--check').status, 0)
 })

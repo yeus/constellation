@@ -211,13 +211,17 @@ const collectConsistencyErrors = (repositoryRoot) => {
   ).releases
   const expectedMetadataVersion = appstreamVersion(expected)
   if (releases[0].version !== expectedMetadataVersion) {
-    errors.push(`${metainfoPath} latest release is ${releases[0].version}, expected ${expectedMetadataVersion}`)
+    errors.push(
+      `${metainfoPath} latest release is ${releases[0].version}, expected ${expectedMetadataVersion}`,
+    )
   }
   const legacyPrerelease = releases.find(
     (release) => appstreamVersion(release.version) !== release.version,
   )
   if (legacyPrerelease)
-    errors.push(`${metainfoPath} has a non-AppStream prerelease version ${legacyPrerelease.version}`)
+    errors.push(
+      `${metainfoPath} has a non-AppStream prerelease version ${legacyPrerelease.version}`,
+    )
   const invalidDate = releases.find((release) => !/^\d{4}-\d{2}-\d{2}$/.test(release.date))
   if (invalidDate)
     errors.push(`${metainfoPath} has an invalid release date for ${invalidDate.version}`)
