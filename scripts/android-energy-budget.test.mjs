@@ -29,7 +29,13 @@ test('visible map acquires location independently of viewer demand; hidden idle 
 test('stalled native watch retries with bounded one-shot and routes result to existing observer', () => {
   const bridge = fs.readFileSync('src/android/backgroundEntry.ts', 'utf8')
   const map = fs.readFileSync('src/views/MapView.vue', 'utf8')
-  assert.match(service, /requestFreshLocation\(preferGps = true\)/)
+  assert.match(service, /requestFreshLocation\(preferGps = preferGps\)/)
+  assert.match(service, /shouldPreferGpsForStalledWatch\(/)
+  assert.match(service, /consecutiveWatchStalls\+\+/)
+  assert.match(service, /consecutiveWatchStalls = 0/)
+  assert.match(location, /consecutiveMisses >= 2/)
+  assert.match(location, /nowElapsed - lastGpsFallbackAt >= 30 \* 60_000L/)
+  assert.match(service, /isDeviceIdleMode == true/)
   assert.match(service, /mainHandler\.removeCallbacks\(watchFixTimeout\)/)
   assert.match(service, /mainHandler\.postDelayed\(timeout, 20_000L\)/)
   assert.match(bridge, /refreshObserver \?\? state\.observers\.positionObserver/)
@@ -37,6 +43,16 @@ test('stalled native watch retries with bounded one-shot and routes result to ex
     map,
     /if \(backgroundStatus\.value\?\.shares\.length\) \{\s*void backgroundSharing\?\.setVisible\(true\)/,
   )
+})
+
+test('leaving Doze requests a bounded fresh fix for authorized background viewers', () => {
+  assert.match(service, /requestTransportRecovery\(\)\s+requestPostDozeLocation\(\)/)
+  assert.match(service, /shouldRequestDozeRecoveryFix\(/)
+  assert.match(service, /power\?\.isPowerSaveMode != true/)
+  assert.match(service, /lastDozeRecoveryAt = now/)
+  assert.match(service, /if \(preferGps && !appVisible\) lastWatchdogGpsAt = now/)
+  assert.match(location, /nowElapsed - lastRefreshAt >= 60_000L/)
+  assert.match(service, /requestFreshLocation\(preferGps = preferGps\)/)
 })
 
 test('background sharing watches only one provider; precise grants select GPS only for exact shares', () => {

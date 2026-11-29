@@ -644,7 +644,11 @@ const runReceiverCommand = async (
         state.viewer = viewer
         viewer.runtime.setActiveViewing(state.activeViewingShareId)
         state.viewerGeneration = command.generation
-        post({ type: 'diagnostic', event: 'follow.restore.finished', state: 'connected' })
+        post({
+          type: 'diagnostic',
+          event: 'follow.restore.finished',
+          state: receiverRecoveryOutcome(state.latestViewer?.following ?? []),
+        })
       } catch (error) {
         post({ type: 'diagnostic', event: 'follow.restore.failed', state: 'error' })
         await viewer.stop().catch(() => undefined)

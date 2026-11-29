@@ -1,6 +1,6 @@
 # Constellation: Google Play privacy and export review
 
-**Status (2026-11-28): Google Play submission/review deferred to v0.1.6; not a legal certification, Play approval, or a deployed-server audit.** The **public privacy policy, in-app privacy link, and Android background-location disclosure remain part of v0.1.5** and are included in its website and Android release verification. Preparing these does not authorize a Play upload.
+**Status (2026-11-29): Google Play submission/review deferred to v0.1.8; not a legal certification, Play approval, or a deployed-server audit.** The **public privacy policy, in-app privacy link, and Android background-location disclosure remain part of v0.1.5** and are included in its website and Android release verification. Preparing these does not authorize a Play upload.
 
 ## App and public privacy policy
 

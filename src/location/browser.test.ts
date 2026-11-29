@@ -155,17 +155,21 @@ test('reports denied and unavailable capabilities explicitly', () => {
   assert.equal(unavailable.getState().status, 'unavailable')
 })
 
-test('a device-wide Location-off event is distinct from permission denial and can recover', () => {
+test('Location-off preserves the watch so native provider restoration resumes the same share', () => {
   const fixture = createFixture()
+  const observations: number[] = []
+  fixture.source.subscribeObservation((observation) => observations.push(observation.sequence))
   fixture.source.start()
+  fixture.succeed()
   fixture.disableServices()
   assert.equal(fixture.source.getState().status, 'services-disabled')
-  assert.deepEqual(fixture.cleared, [42])
+  assert.deepEqual(fixture.cleared, [], 'Location-off must not clear the underlying native watch')
 
-  fixture.source.start()
-  assert.equal(fixture.source.getState().status, 'acquiring')
   fixture.succeed()
   assert.equal(fixture.source.getState().status, 'live')
+  assert.deepEqual(observations, [1, 2])
+  fixture.source.stop()
+  assert.deepEqual(fixture.cleared, [42])
 })
 
 test('clears an asynchronous watch that resolves after stop', async () => {

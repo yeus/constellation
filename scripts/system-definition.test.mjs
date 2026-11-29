@@ -76,6 +76,40 @@ test('system definition rows are complete and structurally valid', () => {
   }
 })
 
+test('obsolete release plans and handoffs are not duplicated outside the system definition', () => {
+  const docs = fs.readdirSync(new URL('../docs/', import.meta.url))
+  const obsolete = docs.filter((filename) =>
+    /^(?:RELEASE_|V\d+_\d+_\d+_|ANDROID_STANDBY_V\d+_)/.test(filename),
+  )
+  assert.deepEqual(obsolete, [])
+  const policy = fs.readFileSync(new URL('../AGENTS.md', import.meta.url), 'utf8')
+  assert.match(policy, /release-gate\/readiness notes/)
+  assert.match(policy, /exclusively in `SYSTEM_DEFINITION\.csv`/)
+})
+
+test('alpha release policy delegates environment-limited packaging to tag-triggered CI', () => {
+  const agents = fs.readFileSync(new URL('../AGENTS.md', import.meta.url), 'utf8')
+  const development = fs.readFileSync(new URL('../docs/DEVELOPMENT.md', import.meta.url), 'utf8')
+  const [header, ...data] = parseCsv(
+    fs.readFileSync(new URL('../SYSTEM_DEFINITION.csv', import.meta.url), 'utf8'),
+  )
+  const gate = data
+    .map((row) => Object.fromEntries(header.map((field, index) => [field, row[index]])))
+    .find((row) => row.id === 'v016-alpha1-release-gate')
+
+  assert.match(agents, /Tag-triggered CI is the authoritative alpha packaging and signing gate/)
+  assert.match(agents, /unprivileged container,\s+privileged\s+VPS, or host/)
+  assert.match(agents, /explicitly authorized Git operation/)
+  assert.match(development, /### Alpha CI handoff/)
+  assert.match(development, /automatically\s+publishes a GitHub prerelease/)
+  assert.match(
+    development,
+    /CI failure blocks accepting alpha artifacts, not starting CI verification/,
+  )
+  assert.ok(gate)
+  assert.match(gate.description, /tag-triggered CI as the authoritative packaging gate/)
+})
+
 test('0.1.5 records the battery waiver without claiming a measurement or scheduling the 1% goal', () => {
   const rows = parseCsv(
     fs.readFileSync(new URL('../SYSTEM_DEFINITION.csv', import.meta.url), 'utf8'),
@@ -101,11 +135,10 @@ test('0.1.5 records the battery waiver without claiming a measurement or schedul
   assert.match(future.description, /1%/)
   assert.match(future.description, /24-hour/)
 
-  const batteryNotes = fs.readFileSync(
-    new URL('../docs/V0_1_5_BATTERY_BUDGET.md', import.meta.url),
-    'utf8',
-  )
-  assert.match(batteryNotes, /no representative 24-hour battery measurement/)
-  assert.match(batteryNotes, /no longer a numerical gate for 0\.1\.5/)
-  assert.match(batteryNotes, /1%/)
+  assert.match(current.notes, /9%|2%|24-hour/)
+  const next = records.get('v016-android-battery-optimization')
+  assert.ok(next, 'v0.1.6 battery work must be tracked in the system definition')
+  assert.equal(next.target_release, '0.1.6')
+  assert.match(next.description, /24-hour/)
+  assert.match(next.notes, /1%/)
 })

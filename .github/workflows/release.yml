@@ -285,9 +285,9 @@ jobs:
   google-play-open-testing:
     name: Publish to Google Play Open Testing
     needs: publish
-    # No Google Play publishing for v0.1.5, even if the opt-in variable is set.
-    # Play onboarding begins with v0.1.6; APK/AAB release artifacts are unchanged.
-    if: ${{ vars.GOOGLE_PLAY_OPEN_TESTING_ENABLED == 'true' && !startsWith(github.ref_name, 'v0.1.5') }}
+    # No Google Play publishing for v0.1.5, v0.1.6, or v0.1.7 even if opted in.
+    # Play onboarding begins with v0.1.8; APK/AAB release artifacts are unchanged.
+    if: ${{ vars.GOOGLE_PLAY_OPEN_TESTING_ENABLED == 'true' && !startsWith(github.ref_name, 'v0.1.5') && !startsWith(github.ref_name, 'v0.1.6') && !startsWith(github.ref_name, 'v0.1.7') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: google-play-open-testing

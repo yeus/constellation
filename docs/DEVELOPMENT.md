@@ -334,6 +334,36 @@ workflow lives in `.github/workflows/release.yml`. Screenshot previews run in a
 separate job and do not gate the existing Pages deployment. Release publication
 requires all three screenshots as well as the install packages.
 
+### Alpha CI handoff
+
+An alpha can be sent to **tag-triggered CI** once its in-scope features and
+all tests feasible in the current environment pass. In an unprivileged container,
+Linux AppImage/Flatpak packaging, Android signing secrets, native GUI checks
+and hosted deployment may be inaccessible. These are **not pre-tag blockers**:
+record the limitation in `SYSTEM_DEFINITION.csv` and have the tagged CI runner
+perform those checks. On a capable VPS/host, run them locally too; the actual
+environment determines what is feasible.
+
+After explicit maintainer authorization, commit the reviewed source, create an
+annotated `v0.1.6-alpha.1` tag at that commit (use `yarn release` with
+version `0.1.6-alpha.1` on a clean checkout) and push the branch/tag to GitHub.
+Tag pushes trigger AppImage, Flatpak, signed Android APK/AAB, screenshot and
+checksum jobs; after all required jobs succeed, the workflow **automatically
+publishes a GitHub prerelease**. A tag push is a publication attempt, not
+a dry run. Google Play submission remains disabled for v0.1.6.
+
+**CI failure blocks accepting alpha artifacts, not starting CI verification.**
+Investigate the failed job and correct the issue. For changed source, create
+a new numbered alpha (e.g. `-alpha.2`), never force-move a published tag.
+After CI succeeds, use its verified artifacts for manual real-device
+installation/upgrade, usability, recovery and battery checks. Hosted Pages
+acceptance is a separate deployment check, not a prerequisite for trying
+alpha tag CI.
+
+Release decisions and evidence live only in
+[`SYSTEM_DEFINITION.csv`](../SYSTEM_DEFINITION.csv); lifecycle policy lives
+in [`AGENTS.md`](../AGENTS.md). Do not create duplicate release plans.
+
 ### Download CI logs locally
 
 Use Node.js 22 and your own authenticated GitHub CLI (`gh`). This script targets
@@ -484,6 +514,13 @@ intermediate `dist-background/constellation-background.js` bundle, but it is
 not an installable app. The managed test needs a working emulator and relay
 connectivity. It uses only synthetic coordinates.
 
+For two-Android Doze and dual-role tests, use `--network-location-fixture` to
+inject synthetic fixes through the Android network provider, which the app
+intentionally watches during low-power background sharing. The separate
+`--location-toggle-recovery` test uses the emulator GPS provider to verify
+device-wide Location off/on recovery. Both tests require a fresh authenticated
+location and sender acknowledgment after the interruption.
+
 The managed harness also has three opt-in policy fixtures that use the local-relay
 APK. Unless `--skip-build` is used, it builds that APK itself with
 `VITE_CONSTELLATION_RELAY_ADDRS=/ip4/127.0.0.1/tcp/9111/ws`, which the emulator
@@ -590,8 +627,9 @@ dependency license inventory is still required before publication.
 ## Runnable sharing diagnostics
 
 The production Diagnostics sheet opens a categorized executable suite using the standalone
-Taskyon diagnostics runner. See [0.1 acceptance](RELEASE_0_1_ACCEPTANCE.md) for two-device
-synthetic pairing, guided native checks and external release gates. Browser regression:
+Taskyon diagnostics runner. Release acceptance requirements, two-device
+pairing coverage and external gates live in [SYSTEM_DEFINITION.csv](../SYSTEM_DEFINITION.csv).
+Browser regression:
 
 ```sh
 yarn playwright test \

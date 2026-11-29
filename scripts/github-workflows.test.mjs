@@ -173,14 +173,24 @@ test('manual Android standby CI tests recovery of both independent P2P peers', (
   assert.match(twoAndroid, /needs: native-build/)
   assert.match(twoAndroid, /system-images;android-36;google_apis_playstore;x86_64/)
   assert.match(twoAndroid, /constellation-android-e2e-local-x86_64\.apk/)
-  assert.match(twoAndroid, /test:android:managed --two-android-receiver-standby-smoke --skip-build/)
   assert.match(
     twoAndroid,
-    /--two-android-receiver-standby-smoke --dual-role-standby-smoke --skip-build/,
+    /test:android:managed --two-android-receiver-standby-smoke --network-location-fixture --skip-build/,
   )
-  assert.match(twoAndroid, /--dual-role-permission-revocation-smoke --skip-build/)
   assert.match(
     twoAndroid,
-    /--two-android-receiver-standby-smoke --power-recovery-matrix --skip-build/,
+    /--two-android-receiver-standby-smoke --dual-role-standby-smoke --network-location-fixture --skip-build/,
+  )
+  assert.match(
+    twoAndroid,
+    /--dual-role-permission-revocation-smoke --network-location-fixture --skip-build/,
+  )
+  assert.match(
+    twoAndroid,
+    /--two-android-receiver-standby-smoke --power-recovery-matrix --network-location-fixture --skip-build/,
+  )
+  assert.match(
+    twoAndroid,
+    /--two-android-receiver-standby-smoke --dual-role-standby-smoke --location-toggle-recovery --skip-build/,
   )
 })

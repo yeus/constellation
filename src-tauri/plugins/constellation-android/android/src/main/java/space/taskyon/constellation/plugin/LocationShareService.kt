@@ -216,6 +216,7 @@ class LocationShareService : Service(), LocationListener {
         val power = getSystemService(PowerManager::class.java)
         if (power?.isDeviceIdleMode == false && connectivityManager?.activeNetwork != null) {
           requestTransportRecovery()
+          requestPostDozeLocation()
         }
       }
     }
@@ -251,11 +252,56 @@ class LocationShareService : Service(), LocationListener {
   private var refreshCancellation: CancellationSignal? = null
   private var refreshListener: LocationListener? = null
   private var refreshTimeout: Runnable? = null
+  private var consecutiveWatchStalls = 0
+  private var lastWatchdogGpsAt = -1L
+  private var lastDozeRecoveryAt = -1L
+
+  private fun requestPostDozeLocation() {
+    val power = getSystemService(PowerManager::class.java)
+    val now = SystemClock.elapsedRealtime()
+    if (!shouldRequestDozeRecoveryFix(
+        watchRequested,
+        needsLocation(lastShares),
+        (appVisible || canPublishRequestedInBackground()) && power?.isPowerSaveMode != true,
+        now,
+        lastDozeRecoveryAt,
+      )) return
+    val gpsAllowed = !networkOnlyLocationRequested() && locationGrant(this) == "fine" &&
+      LocationManager.GPS_PROVIDER in availableLocationProviders(
+        getSystemService(LocationManager::class.java))
+    // A Doze transition is an explicit missed-update boundary. Use at most one
+    // GPS-preferred fix per 30 minutes; otherwise continue network-first.
+    val preferGps = gpsAllowed && shouldPreferGpsForStalledWatch(
+      appVisible, false, 2, now, lastWatchdogGpsAt,
+    )
+    lastDozeRecoveryAt = now
+    if (preferGps && !appVisible) lastWatchdogGpsAt = now
+    requestFreshLocation(preferGps = preferGps)
+  }
+
   private val watchFixTimeout = Runnable {
     if (locationManager != null && needsLocation(lastShares) &&
       (appVisible || canPublishRequestedInBackground())) {
       journal.record("location.watch.timeout", "visible=$appVisible")
-      if (refreshManager == null) requestFreshLocation(preferGps = true)
+      if (refreshManager == null) {
+        consecutiveWatchStalls++
+        val now = SystemClock.elapsedRealtime()
+        val power = getSystemService(PowerManager::class.java)
+        val preferGps = shouldPreferGpsForStalledWatch(
+          appVisible,
+          power?.isPowerSaveMode == true || power?.isDeviceIdleMode == true,
+          consecutiveWatchStalls,
+          now,
+          lastWatchdogGpsAt,
+        )
+        if (preferGps && !appVisible && !networkOnlyLocationRequested() &&
+            locationGrant(this) == "fine" &&
+            LocationManager.GPS_PROVIDER in availableLocationProviders(
+              getSystemService(LocationManager::class.java))) {
+          lastWatchdogGpsAt = now
+        }
+        requestFreshLocation(preferGps = preferGps)
+      }
       scheduleWatchFixTimeout()
     }
   }
@@ -511,9 +557,19 @@ class LocationShareService : Service(), LocationListener {
           val backgroundShares = store.hasBackgroundShares()
           val receiving = receiverRequested()
           journal.record("service.restart.policy", "trigger=${if (action == null) "system" else "restore"};saved=$savedShares;background=$backgroundShares;receiver=$receiving;owner=${receiverFence.snapshot().owner}")
+          val sourceAllowed = backgroundShares && locationGrant(this) != "none" &&
+            getSystemService(LocationManager::class.java).isLocationEnabled &&
+            canPublishRequestedInBackground()
           if ((!savedShares && !receiving) ||
               (action == null && !backgroundShares && !receiving)) {
             finishStop(reason = "no-authorized-background-work")
+            START_NOT_STICKY
+          } else if (!receiving && !sourceAllowed) {
+            // Without an eligible source or receiver, Android cannot promote a
+            // restored background service to any allowed foreground-service type.
+            // Leave the desired encrypted sharing policy intact for a later restore.
+            journal.record("service.restore.deferred", "reason=location-or-policy-unavailable")
+            finishStop(reason = "restore-location-unavailable")
             START_NOT_STICKY
           } else {
             if (receiving) {
@@ -522,21 +578,14 @@ class LocationShareService : Service(), LocationListener {
                 .put("generation", receiverFence.snapshot().generation)
                 .put("requestId", UUID.randomUUID().toString()))
             }
-            // Reconcile restored source runtime with the requested global policy.
-            // Permission fallbacks are execution details, not stored preferences.
+            // Reconcile to the saved user choice, not an ephemeral permission
+            // fallback; location hardware is gated independently by native policy.
             if (savedShares) {
               store.loadBehaviorPreference()?.let(::JSONObject)?.let { desired ->
-                val effective = JSONObject(desired.toString())
-                val locationAllowed = locationGrant(this) != "none" &&
-                  getSystemService(LocationManager::class.java).isLocationEnabled
-                if (effective.optString("publication") == "background" &&
-                    (!locationAllowed || !canPublishInBackground())) {
-                  effective.put("publication", "foreground")
-                }
                 queueCommand(JSONObject()
                   .put("type", "set-sharing-behavior")
                   .put("requestId", UUID.randomUUID().toString())
-                  .put("behavior", effective))
+                  .put("behavior", desired))
               }
             }
             stage = "restore-runtime"
@@ -579,6 +628,7 @@ class LocationShareService : Service(), LocationListener {
   }
 
   private fun sendPosition(location: Location, type: String) {
+    consecutiveWatchStalls = 0
     // Passive fixes are opportunistic. Suppress jitter and frequent idle updates.
     if (!appVisible && activeViewingBoostUntil <= SystemClock.elapsedRealtime()) {
       if (lastViewerCount == 0) return

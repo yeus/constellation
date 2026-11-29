@@ -1,6 +1,6 @@
 # Google Play Open Testing — CI publishing
 
-**Target: v0.1.6 or later.** Keep Google Play preparation and AAB generation in the repository, but do not publish v0.1.5 to Google Play. The CI job skips every `v0.1.5*` tag regardless of the opt-in variable. The Constellation privacy policy is still part of v0.1.5.
+**Target: v0.1.8 or later.** Keep Google Play preparation and AAB generation in the repository, but do not publish v0.1.5, v0.1.6, or v0.1.7 to Google Play. The CI job skips these tags regardless of the opt-in variable. The Constellation privacy policy is still part of v0.1.5.
 
 Constellation can be installed by **anyone with the open-test opt-in link**, without maintaining testers' email addresses. The Play Store installs updates automatically. The app can also be discovered in Play search during open testing, so **this is not private distribution**. Tester feedback is private rather than a public rating; Play reviews and policy requirements still apply.
 
@@ -17,7 +17,7 @@ The canonical app ID is `space.taskyon.constellation`, published under the Xynto
 ## Subsequent tag releases
 
 - `Build and Publish Apps` runs on pushed `v*` tags. The Android job produces `dist/constellation-android-release-arm64-v8a.apk` and `.aab`, checks their signatures (`apksigner` and `jarsigner`), and writes SHA-256 sidecars. The GitHub Release includes the artifacts; the Play job downloads and checksum-checks the same AAB rather than rebuilding it.
-- The opt-in `google-play-open-testing` job is skipped on v0.1.5 tags. Starting with v0.1.6 it runs only after the GitHub release succeeds and the maintainer enables the repository variable, then waits for the environment's reviewer approval when configured. It uses pinned fastlane `supply` with `--track beta` and `--release_status completed`. It never modifies the store listing, screenshots, or changelogs. Review processing and actual availability are controlled by Google.
+- The opt-in `google-play-open-testing` job is skipped on v0.1.5, v0.1.6, and v0.1.7 tags. Starting with v0.1.8 it runs only after the GitHub release succeeds and the maintainer enables the repository variable, then waits for the environment's reviewer approval when configured. It uses pinned fastlane `supply` with `--track beta` and `--release_status completed`. It never modifies the store listing, screenshots, or changelogs. Review processing and actual availability are controlled by Google.
 - `scripts/android-version-code.mjs` provides monotonically ordered integer Android codes for numbered alpha/RC/stable versions. Each Play upload must have a **new** code: `0.1.5-rc.3` is `105503`, `0.1.5-rc.4` is `105504`, and `0.1.5` is `105900`. Do not re-upload the same version under another tag; Google rejects reused codes. Do not publish an older tag after a newer one.
 - AAB currently includes the **arm64** target only. It will not cover 32-bit-only Android hardware. Expand the supported target matrix after deliberate compatibility testing, not silently during the first Play release.
 

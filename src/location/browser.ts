@@ -242,9 +242,16 @@ const stopWatching = (store: WatchStore): void => {
 }
 
 const receiveWatchError = (store: WatchStore, error: BrowserPositionError): void => {
-  if (error.code === 1 || error.code === 4) {
+  if (error.code === 4) {
+    // Android Location-off suspends hardware, not user consent or the watch.
+    // Clearing it would also clear the service's watchRequested flag, making
+    // Location-on unable to resume sharing without restarting the runtime.
+    store.state.emitState({ status: 'services-disabled' })
+    return
+  }
+  if (error.code === 1) {
     stopWatching(store)
-    store.state.emitState({ status: error.code === 4 ? 'services-disabled' : 'denied' })
+    store.state.emitState({ status: 'denied' })
     return
   }
   store.state.emitState({ status: 'error', code: locationErrorCode(error.code) })

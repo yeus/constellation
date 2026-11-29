@@ -40,6 +40,35 @@ const adbFor = (serial, args) =>
     stdio: ['ignore', 'pipe', 'pipe'],
   })
 const adb = (args) => adbFor(process.env.ANDROID_SERIAL, args)
+const injectTwoAndroidFix = (serial, longitude, latitude) => {
+  if (!process.argv.includes('--network-location-fixture')) {
+    adbFor(serial, ['emu', 'geo', 'fix', longitude, latitude])
+    return
+  }
+  const result = adbFor(serial, [
+    'shell',
+    'am',
+    'broadcast',
+    '-n',
+    networkFixtureReceiver,
+    '-a',
+    networkFixtureAction,
+    '--es',
+    'operation',
+    'fix',
+    '--es',
+    'longitude',
+    longitude,
+    '--es',
+    'latitude',
+    latitude,
+  ])
+  assert.match(
+    result,
+    /Broadcast completed: result=0\b/,
+    'mock network provider must accept the fix',
+  )
+}
 const injectShareFlowLocation = (longitude, latitude) => {
   if (!process.argv.includes('--network-location-fixture')) {
     adb(['emu', 'geo', 'fix', longitude, latitude])
@@ -5778,7 +5807,7 @@ const runTwoAndroidContinuousStandbySoak = async ({
       }
     }
   }
-  adbFor(sourceSerial, ['emu', 'geo', 'fix', '-70.0231', '40.0231'])
+  injectTwoAndroidFix(sourceSerial, '-70.0231', '40.0231')
   await waitFor(
     async () => {
       const status = await receiverStatus()
@@ -5925,8 +5954,8 @@ const runTwoAndroidReceiverStandbySmoke = async (
         ])
       }
     }
-    adbFor(sourceSerial, ['emu', 'geo', 'fix', '-70.0001', '40.0001'])
-    if (dualRole) adbFor(receiverSerial, ['emu', 'geo', 'fix', '-70.1001', '40.1001'])
+    injectTwoAndroidFix(sourceSerial, '-70.0001', '40.0001')
+    if (dualRole) injectTwoAndroidFix(receiverSerial, '-70.1001', '40.1001')
     for (const serial of [sourceSerial, receiverSerial]) {
       adbFor(serial, ['shell', 'input', 'keyevent', 'KEYCODE_WAKEUP'])
       adbFor(serial, ['shell', 'input', 'keyevent', 'KEYCODE_MENU'])
@@ -6055,14 +6084,15 @@ const runTwoAndroidReceiverStandbySmoke = async (
       assert.equal((await readBackgroundTransportSummary(receiver)).activeShares, 1)
 
       // A stale Activity snapshot may still contain an old followed list.
-      // The native fence must merge Activity-owned preferences while keeping
-      // the receiver's authoritative saved follows and unchanged identity.
+      // The native fence must keep the receiver's authoritative saved follows
+      // and unchanged identity, without pausing an actively sharing source.
+      // The pause flag belongs to the live sharing API; manufacturing a pause
+      // by writing encrypted storage would contradict its running state.
       const edited = await receiver.evaluate(`(async () => {
         const invoke = window.__TAURI_INTERNALS__.invoke
         const record = await invoke('android_load_private_state')
         const state = JSON.parse(record.state)
         state.followed = []
-        state.paused = true
         await invoke('android_save_private_state', { state: JSON.stringify(state) })
         const persisted = JSON.parse((await invoke('android_load_private_state')).state)
         return {
@@ -6071,7 +6101,7 @@ const runTwoAndroidReceiverStandbySmoke = async (
           paused: persisted.paused === true,
         }
       })()`)
-      assert.deepEqual(edited, { uiShares: 0, followed: 1, paused: true })
+      assert.deepEqual(edited, { uiShares: 0, followed: 1, paused: false })
       assert.equal(
         (await readBackgroundTransportSummary(receiver)).activeShares,
         1,
@@ -6112,6 +6142,36 @@ const runTwoAndroidReceiverStandbySmoke = async (
     const initialConfirmedAt = (await readBackgroundTransportSummary(source)).latestConfirmedAt
     assert.ok(initialConfirmedAt > 0, 'initial Android-to-Android confirmation has a timestamp')
     if (comparisonOnly) return
+    if (process.argv.includes('--location-toggle-recovery')) {
+      markPhase('system-location-disabled')
+      adbFor(sourceSerial, ['shell', 'cmd', 'location', 'set-location-enabled', 'false'])
+      try {
+        await waitFor(
+          async () =>
+            (await source.evaluate(`window.__TAURI_INTERNALS__?.invoke('android_sharing_setup')`))
+              ?.permissions?.servicesEnabled === false,
+          'system location disabled',
+        )
+        await new Promise((resolve) => setTimeout(resolve, 120_000))
+      } finally {
+        adbFor(sourceSerial, ['shell', 'cmd', 'location', 'set-location-enabled', 'true'])
+      }
+      markPhase('system-location-reenabled')
+      const restoredAt = Date.now()
+      injectTwoAndroidFix(sourceSerial, '-70.0241', '40.0241')
+      await waitFor(
+        async () =>
+          (await receiverStatus()).status?.received?.[0]?.observation?.capturedAt >= restoredAt,
+        'fresh authenticated location after system location re-enabled',
+        180_000,
+      )
+      await waitFor(
+        async () => (await readBackgroundTransportSummary(source)).latestConfirmedAt >= restoredAt,
+        'fresh authenticated receipt after system location re-enabled',
+        90_000,
+      )
+      return
+    }
     if (dualRole && process.argv.includes('--dual-role-process-restart')) {
       // A receiver-only and source-only restart do not reproduce a device that
       // was simultaneously publishing and following when Android killed it.
@@ -6232,7 +6292,7 @@ const runTwoAndroidReceiverStandbySmoke = async (
           { cause: error },
         )
       }
-      adbFor(sourceSerial, ['emu', 'geo', 'fix', '-70.0251', '40.0251'])
+      injectTwoAndroidFix(sourceSerial, '-70.0251', '40.0251')
       await waitFor(
         async () =>
           ((await receiverStatus()).status?.received?.[0]?.observation?.capturedAt ?? 0) >
@@ -6289,7 +6349,7 @@ const runTwoAndroidReceiverStandbySmoke = async (
       }
       adbFor(receiverSerial, ['shell', 'input', 'keyevent', 'KEYCODE_SLEEP'])
       adbFor(receiverSerial, ['shell', 'dumpsys', 'deviceidle', 'force-idle'])
-      adbFor(sourceSerial, ['emu', 'geo', 'fix', '-70.0051', '40.0051'])
+      injectTwoAndroidFix(sourceSerial, '-70.0051', '40.0051')
       await wait(5_000)
     } finally {
       adbFor(receiverSerial, ['shell', 'dumpsys', 'deviceidle', 'unforce'])
@@ -6302,7 +6362,7 @@ const runTwoAndroidReceiverStandbySmoke = async (
         ])
       }
     }
-    adbFor(sourceSerial, ['emu', 'geo', 'fix', '-70.0081', '40.0081'])
+    injectTwoAndroidFix(sourceSerial, '-70.0081', '40.0081')
     await waitFor(
       async () => {
         const status = await receiverStatus()
@@ -6354,7 +6414,7 @@ const runTwoAndroidReceiverStandbySmoke = async (
       }
       adbFor(sourceSerial, ['shell', 'input', 'keyevent', 'KEYCODE_SLEEP'])
       adbFor(sourceSerial, ['shell', 'dumpsys', 'deviceidle', 'force-idle'])
-      adbFor(sourceSerial, ['emu', 'geo', 'fix', '-70.0111', '40.0111'])
+      injectTwoAndroidFix(sourceSerial, '-70.0111', '40.0111')
       await wait(5_000) // No promise of delivery while Android suspends networking.
     } finally {
       adbFor(sourceSerial, ['shell', 'dumpsys', 'deviceidle', 'unforce'])
@@ -6367,19 +6427,58 @@ const runTwoAndroidReceiverStandbySmoke = async (
         ])
       }
     }
-    adbFor(sourceSerial, ['emu', 'geo', 'fix', '-70.0141', '40.0141'])
-    await waitFor(
-      async () => {
-        const status = await receiverStatus()
-        return (
-          status.owner === 'service' &&
-          status.generation === generation &&
-          (status.status?.received?.[0]?.observation?.capturedAt ?? 0) > beforeSenderSleep
-        )
-      },
-      'fresh Android-to-Android location after sender Doze exit',
-      90_000,
-    )
+    injectTwoAndroidFix(sourceSerial, '-70.0141', '40.0141')
+    try {
+      await waitFor(
+        async () => {
+          const status = await receiverStatus()
+          return (
+            status.owner === 'service' &&
+            status.generation === generation &&
+            (status.status?.received?.[0]?.observation?.capturedAt ?? 0) > beforeSenderSleep
+          )
+        },
+        'fresh Android-to-Android location after sender Doze exit',
+        90_000,
+      )
+    } catch (error) {
+      const nativeJournal = adbFor(sourceSerial, [
+        'shell',
+        'run-as',
+        packageName,
+        'cat',
+        `files/reliability-journal-v1/${new Date().toISOString().slice(0, 10)}.log`,
+      ]).split(/\r?\n/)
+      const sourceEvents = nativeJournal
+        .flatMap((line) => {
+          const match = line.match(
+            /^\d+ (location\.(?:fix|refresh(?:\.(?:empty|timeout))?|watch\.(?:timeout|registered))|service\.(?:network|power\.changed)|transport\.reconnect\.attempt)(?: (.*))?$/,
+          )
+          if (!match) return []
+          const provider = /(?:preferred|provider)=(gps|network)/.exec(match[2] ?? '')?.[1]
+          return [provider ? `${match[1]}:${provider}` : match[1]]
+        })
+        .slice(-35)
+      const sender = await readBackgroundTransportSummary(source).catch(() => undefined)
+      const recipient = await receiverStatus().catch(() => undefined)
+      console.error(
+        '[android-acceptance] sender-Doze diagnostics: ' +
+          JSON.stringify({
+            sourceEvents,
+            sourceState: sender?.state,
+            sourceLocationStatus: sender?.locationStatus,
+            sourceLocationAgeMs: sender?.locationAgeMs,
+            sourceLastConfirmedAgeMs: sender?.deliveryStates?.[0]?.lastConfirmedAgeMs,
+            sourcePending: sender?.deliveryStates?.[0]?.pending,
+            sourceViewerCount: sender?.viewerCount,
+            sourceSessionEvents: sender?.sessionEvents,
+            receiverOwner: recipient?.owner,
+            receiverConnected: recipient?.status?.following?.[0]?.connected,
+            receiverReceived: recipient?.status?.received?.length,
+          }),
+      )
+      throw error
+    }
     await waitFor(
       async () =>
         (await readBackgroundTransportSummary(source)).latestConfirmedAt > beforeSenderConfirmation,
@@ -6437,7 +6536,7 @@ const runTwoAndroidReceiverStandbySmoke = async (
         'receiver identity and no location grant after permission withdrawal',
         60_000,
       )
-      adbFor(sourceSerial, ['emu', 'geo', 'fix', '-70.0191', '40.0191'])
+      injectTwoAndroidFix(sourceSerial, '-70.0191', '40.0191')
       await waitFor(
         async () => {
           const status = await receiverStatus()
@@ -6465,7 +6564,7 @@ const runTwoAndroidReceiverStandbySmoke = async (
       assert.deepEqual(await readProtectedCounts(), {
         uiShares: 0,
         followed: 1,
-        paused: true,
+        paused: false,
       })
       if (!process.argv.includes('--dual-role-permission-revocation-smoke')) {
         assert.equal(

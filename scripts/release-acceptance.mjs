@@ -40,4 +40,4 @@ writeFileSync(path.join(root, filename), `${JSON.stringify(report, null, 2)}\n`,
   flag: 'wx',
   mode: 0o600,
 })
-console.log(`Wrote ${filename}. See docs/RELEASE_0_1_ACCEPTANCE.md for runtime checks.`)
+console.log(`Wrote ${filename}. See SYSTEM_DEFINITION.csv for release acceptance requirements.`)

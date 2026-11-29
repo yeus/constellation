@@ -106,13 +106,42 @@ export const powerMatrixCases = [
       ['dumpsys', 'battery', 'reset'],
     ],
     activate: async (context) => {
+      // The previous Doze scenario restores charging asynchronously. Wait
+      // for the running service to observe the new unplugged state before
+      // enabling Saver, otherwise a late charging broadcast disables it.
+      await context.waitFor(
+        () => hasPowerState(context.readPowerEvents(), ['plug=false', 'charge=false']),
+        'native discharging before combined Saver/Doze',
+        20_000,
+      )
       await activateBatterySaver(context)
+      await context.waitFor(
+        () => hasPowerState(context.readPowerEvents(), ['saver=true', 'plug=false']),
+        'native Saver active before forcing Doze',
+        20_000,
+      )
       context.shell('input', 'keyevent', 'KEYCODE_SLEEP')
       context.shell('dumpsys', 'deviceidle', 'force-idle')
+      // Some emulators reset Saver while entering Doze immediately after a
+      // battery-service reset. Require simultaneous native evidence, then
+      // reapply the simulated battery state once if the first transition races.
+      try {
+        await context.waitFor(
+          () => hasPowerState(context.readPowerEvents(), ['cause=doze', 'saver=true']),
+          'combined Saver/Doze native transition',
+          8_000,
+        )
+      } catch {
+        context.shell('dumpsys', 'battery', 'unplug')
+        context.shell('dumpsys', 'battery', 'set', 'status', '3')
+        context.shell('dumpsys', 'battery', 'set', 'level', '30')
+        await activateBatterySaver(context)
+        context.shell('dumpsys', 'deviceidle', 'unforce')
+        context.shell('dumpsys', 'deviceidle', 'force-idle')
+      }
     },
     timeoutMs: 45_000,
-    check: ({ events }) =>
-      hasPowerState(events, ['saver=true']) && hasPowerState(events, ['cause=doze']),
+    check: state('cause=doze', 'saver=true'),
     refresh: false,
   },
   {
@@ -190,7 +219,11 @@ export const runPowerMatrixCase = async (
   try {
     try {
       for (const command of scenario.apply) shell(...command)
-      await scenario.activate?.({ shell, waitFor })
+      await scenario.activate?.({
+        shell,
+        waitFor,
+        readPowerEvents: () => readPowerEvents().slice(startCount),
+      })
       applied = true
     } catch (error) {
       if (!scenario.optional) throw error

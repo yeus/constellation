@@ -373,6 +373,9 @@ const runThreeWay = async () => {
     })
     for (const device of [first, second]) {
       run(adbPath, ['-s', device.serial, 'install', '-r', threeWayApk], { env: adbEnvironment })
+      if (process.argv.includes('--network-location-fixture')) {
+        enableMockNetworkLocation(device.serial)
+      }
     }
     run(
       process.execPath,
@@ -392,6 +395,12 @@ const runThreeWay = async () => {
           ? ['--dual-role-process-restart']
           : []),
         ...(process.argv.includes('--dual-role-restart-only') ? ['--dual-role-restart-only'] : []),
+        ...(process.argv.includes('--location-toggle-recovery')
+          ? ['--location-toggle-recovery']
+          : []),
+        ...(process.argv.includes('--network-location-fixture')
+          ? ['--network-location-fixture']
+          : []),
         ...(process.argv.includes('--power-recovery-matrix') ? ['--power-recovery-matrix'] : []),
         ...(process.argv.includes('--dual-role-permission-revocation-smoke')
           ? ['--dual-role-permission-revocation-smoke']
@@ -431,6 +440,11 @@ const runThreeWay = async () => {
     )
     throw error
   } finally {
+    if (process.argv.includes('--network-location-fixture')) {
+      for (const device of [first, second].filter(Boolean)) {
+        resetMockNetworkLocation(device.serial)
+      }
+    }
     if (second) await stopEmulator(second.child, second.serial)
     if (first) await stopEmulator(first.child, first.serial)
   }

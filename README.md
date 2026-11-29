@@ -32,7 +32,7 @@ their browser without creating an account.
 > **Early release:** Constellation 0.1 is under active development. Background
 > updates can be delayed by battery settings, GPS availability, or connectivity.
 
-[0.1.5 release notes (draft, not yet published)](docs/RELEASE_NOTES_0_1_5.md) describe the upcoming stable release and its known limitations. The [Constellation privacy policy](https://constellation.taskyon.space/privacy/) is part of v0.1.5 and linked from the app. [Google Play Open Testing](docs/GOOGLE_PLAY_OPEN_TESTING.md) is prepared but deferred to v0.1.6; no Play upload is performed for v0.1.5. [F-Droid listing metadata](fastlane/metadata/android/en-US/) is prepared, but submission is paused; see the [checklist](docs/FDROID_SUBMISSION.md).
+The [system definition](SYSTEM_DEFINITION.csv) is the single source of truth for release scope, acceptance status, known limitations and verification evidence. The [Constellation privacy policy](https://constellation.taskyon.space/privacy/) is linked from the app. [Google Play Open Testing](docs/GOOGLE_PLAY_OPEN_TESTING.md) is prepared but deferred to v0.1.8. [F-Droid listing metadata](fastlane/metadata/android/en-US/) is prepared, but submission is paused; see the [operational checklist](docs/FDROID_SUBMISSION.md).
 
 ## Choose how to use it
 

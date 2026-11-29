@@ -25,6 +25,8 @@ const git = (cwd, ...args) => {
 const applicationVersion = (root) =>
   JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version
 
+const appstreamVersion = (version) => version.replace(/^(\d+\.\d+\.\d+)-/, '$1~')
+
 const nextPatchVersion = (root) => {
   const match = /^(\d+)\.(\d+)\.(\d+)/.exec(applicationVersion(root))
   if (!match) throw new Error('Expected a synthetic semantic application version.')
@@ -91,8 +93,8 @@ test('release check detects version drift across package, Tauri, Cargo, and AppS
   fs.writeFileSync(
     metainfoPath,
     metainfo.replace(
-      `<release version="${currentVersion}"`,
-      `<release version="${mismatchedVersion}"`,
+      `<release version="${appstreamVersion(currentVersion)}"`,
+      `<release version="${appstreamVersion(mismatchedVersion)}"`,
     ),
   )
   const staleAppstream = runRelease(root, '--check')
@@ -173,11 +175,11 @@ test('release updates metadata, preserves AppStream history, and creates a local
     metainfo,
     new RegExp(`<release version="${targetVersion}" date="\\d{4}-\\d{2}-\\d{2}" />`),
   )
-  assert.ok(metainfo.includes(`<release version="${currentVersion}" date="`))
+  assert.ok(metainfo.includes(`<release version="${appstreamVersion(currentVersion)}" date="`))
   assert.match(metainfo, /<release version="0\.0\.9" date="2026-01-01" \/>/)
   assert.ok(
     metainfo.indexOf(`<release version="${targetVersion}"`) <
-      metainfo.indexOf(`<release version="${currentVersion}"`),
+      metainfo.indexOf(`<release version="${appstreamVersion(currentVersion)}"`),
   )
   assert.equal(git(root, 'cat-file', '-t', `refs/tags/v${targetVersion}`), 'tag')
   assert.equal(git(root, 'log', '-1', '--format=%s'), `chore: prepare release v${targetVersion}`)

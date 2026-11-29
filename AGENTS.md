@@ -62,43 +62,60 @@ Taskyon repository and update Taskyon's own system definition when that reposito
 
 For every versioned release, follow this sequence (example target `0.1.0`):
 
-1. **Development (`0.1.0-dev`) — AI implementation and automated acceptance.**
-   Finish all in-scope behavior and every feasible automated check: unit, integration,
-   security-negative, browser/E2E, emulator, type/lint/static, production build,
-   packaging, version consistency and applicable deployment smoke tests. Reuse owning
-   tests, fix failures at their source, and rerun affected checks and the release suite.
-   Do not hand feasible automated work to the maintainer or silently defer scope.
-2. **Alpha (`0.1.0-alpha.1`) — manual pre-RC acceptance.** Only after the automated
-   gate passes, prepare an identifiable, installable alpha with a manual checklist,
-   setup instructions, known limitations, source/dependency revisions and artifact
-   checksums. Alpha is feature-complete for its intended release scope, not an
-   unfinished development snapshot. The maintainer tests usability, actual-device
-   installation/upgrade, live accounts, recovery and other human-dependent behavior.
-   Fix reported defects, add regressions, rerun checks and issue `-alpha.2`, etc.
-   Publish rc.1 only after the maintainer accepts the alpha.
-3. **Release candidate (`0.1.0-rc.1`) — real-world field validation.** Freeze the
-   accepted source and dependency revisions and publish immutable candidate artifacts
-   with explicit authorization. Exercise real devices, networks, workloads, lifecycle,
-   interoperability and applicable store review for an agreed period. Fix blockers,
-   repeat the automated and affected manual gates, and issue `-rc.2`, etc. Never
-   replace a published alpha or RC in place.
-4. **Stable (`0.1.0`) — promote the accepted RC.** Require maintainer acceptance of
-   field evidence and no release-blocking defects. Promote the same reviewed behavior
-   apart from version metadata and necessary packaging/signing changes; rerun build,
-   version and artifact checks. Behavior changes require another candidate.
+1. **Development (`0.1.0-dev`) — implementation and feasible automated acceptance.**
+   Finish all in-scope behavior and every check runnable in the **current execution
+   environment**: tests (unit, integration, security-negative, browser/E2E, emulator),
+   type/lint/static, version consistency, production build and packaging if available.
+   Fix reproducible failures; never defer feasible automated work. Feasibility
+   depends on the current execution environment (unprivileged container, privileged
+   VPS, or host). Use capabilities actually available, not assumptions about sandboxes.
+2. **Alpha (`0.1.0-alpha.1`) — CI packaging followed by manual pre-RC acceptance.**
+   Once code and feasible local checks pass, a maintainer may explicitly authorize
+   committing the reviewed source, creating an annotated alpha tag and pushing it.
+   **Tag-triggered CI is the authoritative alpha packaging and signing gate.**
+   The `v*` release workflow builds AppImage, Flatpak, signed Android APK/AAB and
+   screenshots from the tagged commit, requires the package assets, generates
+   checksums and automatically publishes a GitHub prerelease only if all required
+   jobs pass.
+   A tag push is a **publication attempt**, not a CI dry run. Do not require
+   locally produced native packages, signing keys, GUI/bubblewrap privileges or
+   hosted Pages verification before an authorized alpha tag when those capabilities
+   are unavailable in the current runner; CI is intended to check them. CI failure
+   means the alpha artifacts are **not accepted**. Inspect the logs, fix the issue
+   and use a new immutable `-alpha.2` tag for changed source; never force-move a
+   published tag. After successful CI, the maintainer tests actual-device
+   install/upgrade, usability, sharing, recovery and realistic battery consumption.
+   Publish rc.1 only after alpha acceptance.
+3. **Release candidate (`0.1.0-rc.1`) — real-world field validation.**
+   Freeze the accepted source and dependency revisions and publish immutable
+   candidate artifacts with explicit authorization. Exercise real devices,
+   networks, workloads, lifecycle, interoperability and applicable store review.
+   Fix blockers, repeat affected automated and manual gates and issue `-rc.2`,
+   etc. Do not rewrite published alpha or RC tags.
+4. **Stable (`0.1.0`) — promote the accepted RC.**
+   Require maintainer acceptance of field evidence and no release-blocking defects.
+   Promote reviewed behavior apart from version/packaging changes and rerun CI
+   and release checks. Behavior changes require another candidate.
 
-Use numbered SemVer prereleases (`-alpha.1`, `-rc.1`), not `-a` or a separate beta
-stage. The development label is illustrative; do not change existing version metadata,
-release tags or publishing workflows without an explicit task to do so.
+Use numbered SemVer prereleases (`-alpha.1`, `-rc.1`), not `-a` or a beta stage.
+Do not change versions, tags or release workflows without explicit authorization.
 
 ### Release evidence
 
-- Record the scope, implementation status, automated results (commands, runner,
-  revision, pass/fail/skip counts), manual alpha acceptance and RC field evidence
-  separately in the owning system definition/release matrix or equivalent documentation.
-  A focused or historical pass is not a current full-suite pass.
-- Document inaccessible hardware/services and genuinely external checks. Do not count
-  an unrun check as passing, or move a failing feasible automated gate to alpha/RC.
-  Reserve checks inherently requiring a released candidate for the RC phase.
-- Preparation, successful checks and readiness do not authorize commits, staging, tags,
-  pushes or production activation. Preserve existing project-specific requirements.
+- Record scope, status, test commands and environments, revisions, CI run URLs,
+  CI artifacts/checksums and field evidence exclusively in `SYSTEM_DEFINITION.csv`.
+  Do not create separate release plans, release-gate/readiness notes, temporary
+  release handoffs or release-checklist documents. Retain operational, compliance,
+  architecture and end-user documentation.
+- Classify checks as **runnable here**, **tag-CI only**, or **physical/manual**.
+  Run packaging locally on a capable VPS/host; lack of container privileges,
+  graphical stack or local signing secrets is not a pre-tag alpha blocker.
+  Document what is unverified locally and delegate it to tag CI. A failing CI
+  packaging/signing job remains a failed acceptance gate; never claim a skip
+  or incomplete build passed.
+- A focused or historical pass on a dirty working tree is not CI evidence for
+  the tagged commit. Use CI artifact checksums for published packages, not
+  ephemeral `dist/` contents.
+- Preparation, checks and readiness do not authorize staging, commits, tags,
+  pushes or publication. Each is an explicitly authorized Git operation;
+  pushing an alpha tag automatically attempts GitHub prerelease publication.

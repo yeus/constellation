@@ -18,7 +18,9 @@ test('Play publishing is opt-in, environment protected, limited to the beta trac
   assert.ok(playJob.length > 0, 'Google Play release job must exist')
   assert.match(playJob, /needs: publish/)
   assert.match(playJob, /vars\.GOOGLE_PLAY_OPEN_TESTING_ENABLED == 'true'/)
-  assert.match(playJob, /!startsWith\(github\.ref_name, 'v0\.1\.5'\)/)
+  for (const version of ['v0.1.5', 'v0.1.6', 'v0.1.7']) {
+    assert.ok(playJob.includes(`!startsWith(github.ref_name, '${version}')`))
+  }
   assert.match(playJob, /environment: google-play-open-testing/)
   assert.match(playJob, /name: release-android/)
   assert.match(playJob, /sha256sum --check constellation-android-release-arm64-v8a\.aab\.sha256/)

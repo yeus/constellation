@@ -221,6 +221,17 @@ test('receiver restoration records sanitized start outcomes in the native journa
     assert.match(service, new RegExp(`follow\\.restore\\.${outcome}`))
   }
 })
+test('receiver restore only reports connected when authenticated saved follows are connected', () => {
+  const restore = runtime.slice(
+    runtime.indexOf('const runReceiverCommand ='),
+    runtime.indexOf('const recoverBackgroundViewer ='),
+  )
+  assert.match(
+    restore,
+    /state: receiverRecoveryOutcome\(state\.latestViewer\?\.following \?\? \[\]\)/,
+  )
+  assert.doesNotMatch(restore, /event: 'follow\.restore\.finished', state: 'connected'/)
+})
 test('sticky service restart explains policy-based stops and fail-closed exceptions', () => {
   assert.match(service, /service\.restart\.policy/)
   assert.match(service, /service\.start\.failed/)
@@ -234,6 +245,16 @@ test('sticky service restart explains policy-based stops and fail-closed excepti
   assert.match(service, /getHistoricalProcessExitReasons/)
   assert.match(service, /service\.previous\.process\.exit/)
   assert.match(service, /service\.destroyed.*runtimeReady/)
+})
+
+test('Location-off sticky recovery must not permanently downgrade saved background sharing', () => {
+  const restore = service.slice(
+    service.indexOf('ShareServiceContract.ACTION_RESTORE, null -> {'),
+    service.indexOf('else -> {\n          finishStop(reason = "unknown-service-action")'),
+  )
+  assert.ok(restore.length > 0)
+  assert.doesNotMatch(restore, /effective\.put\("publication", "foreground"\)/)
+  assert.match(restore, /finishStop\(reason = "restore-location-unavailable"\)/)
 })
 
 test('dual-role Android process death checks both grant directions and durable service life', () => {

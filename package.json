@@ -1,6 +1,6 @@
 {
   "name": "constellation",
-  "version": "0.1.5",
+  "version": "0.1.6-alpha.1",
   "private": true,
   "license": "MIT",
   "workspaces": [
@@ -10,6 +10,11 @@
   "packageManager": "yarn@4.16.0",
   "engines": {
     "node": ">=22.13 <23"
+  },
+  "resolutions": {
+    "minimatch@npm:^10.2.2": "npm:11.0.1",
+    "esbuild@npm:^0.27.0": "npm:0.28.2",
+    "zod@npm:4.1.8": "npm:4.6.6"
   },
   "scripts": {
     "ci:quick": "node scripts/ci-preflight.mjs quick",
@@ -73,9 +78,9 @@
     "multiformats": "14.0.5",
     "pmtiles": "4.4.1",
     "qrcode": "1.5.4",
-    "vue": "3.5.22",
+    "vue": "3.5.42",
     "vue-router": "4.0.12",
-    "zod": "4.1.8",
+    "zod": "4.6.6",
     "zxing-wasm": "3.1.5"
   },
   "devDependencies": {

@@ -42,6 +42,34 @@ internal fun preferredOneShotLocationProvider(
   return priority.firstOrNull { it in available }
 }
 
+/**
+ * Prefer a low-power network one-shot while a background watch is stalled.
+ * Request a GPS-preferred one-shot only after two misses and then at most
+ * once per 30 minutes. The OS location grant and network-only policy still win.
+ */
+internal fun shouldPreferGpsForStalledWatch(
+  visible: Boolean,
+  powerRestricted: Boolean,
+  consecutiveMisses: Int,
+  nowElapsed: Long,
+  lastGpsFallbackAt: Long,
+): Boolean =
+  visible || (!powerRestricted && consecutiveMisses >= 2 &&
+    (lastGpsFallbackAt < 0L ||
+      (nowElapsed >= lastGpsFallbackAt && nowElapsed - lastGpsFallbackAt >= 30 * 60_000L)))
+
+/** Doze exit can invalidate a background watch without any new native fix. */
+internal fun shouldRequestDozeRecoveryFix(
+  watchRequested: Boolean,
+  needsLocation: Boolean,
+  eligible: Boolean,
+  nowElapsed: Long,
+  lastRefreshAt: Long,
+): Boolean =
+  watchRequested && needsLocation && eligible &&
+    (lastRefreshAt < 0L ||
+      (nowElapsed >= lastRefreshAt && nowElapsed - lastRefreshAt >= 60_000L))
+
 internal fun androidLocationListener(
   onLocationChanged: (Location) -> Unit,
   onProviderDisabled: (String) -> Unit = {},
