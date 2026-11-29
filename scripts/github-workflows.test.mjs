@@ -104,6 +104,14 @@ test('tagged GitHub releases build Android and both Linux packages before publis
   assert.doesNotMatch(publisher(), /\\\$\{/)
 })
 
+test('release publisher replaces existing assets using the GitHub release-asset DELETE endpoint', () => {
+  assert.match(publisher(), /\$api_root\/releases\/assets\/\$existing_asset_id/)
+  assert.doesNotMatch(
+    publisher(),
+    /\$api_root\/releases\/\$release_id\/assets\/\$existing_asset_id/,
+  )
+})
+
 test('release jobs install dependencies before invoking repository build tools', () => {
   const workflow = release()
   const appimage = workflow.slice(workflow.indexOf('appimage:'), workflow.indexOf('flatpak:'))

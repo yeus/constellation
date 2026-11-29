@@ -56,7 +56,7 @@ while IFS= read -r -d '' asset; do
   if [[ -n "$existing_asset_id" ]]; then
     github_api \
       --request DELETE \
-      "$api_root/releases/$release_id/assets/$existing_asset_id" \
+      "$api_root/releases/assets/$existing_asset_id" \
       >/dev/null
   fi
 
