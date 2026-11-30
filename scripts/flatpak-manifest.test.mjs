@@ -74,6 +74,31 @@ test('generated Yarn sources cover every registry locator in yarn.lock', () => {
   assert.deepEqual(missing, [], 'every Yarn registry locator needs a generated offline source')
 })
 
+test('esbuild shell sources only copy vendored binaries', () => {
+  const copiedBinary = /\.package\/(@esbuild\/[a-z0-9_-]+@[0-9.]+)\/bin\/esbuild/g
+  const vendoredPackage = /esbuild\/\.package\/(@esbuild\/[a-z0-9_-]+@[0-9.]+)$/
+  const referenced = new Set()
+  const vendored = new Set()
+  for (const entry of yarnSources) {
+    if (entry.type === 'shell') {
+      for (const command of entry.commands ?? []) {
+        for (const match of command.matchAll(copiedBinary)) {
+          referenced.add(match[1])
+        }
+      }
+    }
+    const dest = typeof entry.dest === 'string' ? entry.dest.match(vendoredPackage) : null
+    if (dest) vendored.add(dest[1])
+  }
+
+  const missing = [...referenced].filter((target) => !vendored.has(target)).sort()
+  assert.deepEqual(
+    missing,
+    [],
+    'esbuild shell sources must only copy binaries that are vendored in generated-sources.json',
+  )
+})
+
 test('generated Cargo sources vendor every registry package with a checksum', () => {
   assert.ok(Array.isArray(cargoSources) && cargoSources.length > 0)
   const config = cargoSources.find(
