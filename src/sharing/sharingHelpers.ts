@@ -1,4 +1,5 @@
 import type {
+  FollowDialFailure,
   FollowEntry,
   OldShareSummary,
   SessionEvent,
@@ -33,6 +34,7 @@ import { disclosedPrecisionFor, VERY_COARSE_RADIUS_METERS } from '../shareDraft.
 import {
   createProtocolMessagePort,
   dialShareStream,
+  shareDialAddresses,
   startPrivateBrowserPeer,
 } from './browserPeer.ts'
 import { base64UrlToBytes } from './encoding.ts'
@@ -625,6 +627,32 @@ export const recordSessionEvent =
         0,
       ),
     })
+  }
+
+export const followDialFailureReason = (
+  error: unknown,
+  entry?: Pick<FollowEntry, 'terminal'>,
+): FollowDialFailure => {
+  if (entry?.terminal === 'expired' || entry?.terminal === 'revoked') return entry.terminal
+  const message = error instanceof Error ? error.message : ''
+  if (/expired|expiry/i.test(message)) return 'expired'
+  if (/revoked/i.test(message)) return 'revoked'
+  if (/malformed|invalid|does not contain|unsupported|ended/i.test(message)) return 'invalid'
+  if (
+    /reachable|dial|connection|transport|stream|network|timed out|timeout|closed|ECONN|EPIPE/i.test(
+      message,
+    )
+  )
+    return 'unreachable'
+  return 'other'
+}
+
+export const recordFollowDialFailure =
+  (ctx: SharingContext) =>
+  (shareId: string, reason: FollowDialFailure): void => {
+    if (ctx.followDialFailures.get(shareId) === reason) return
+    ctx.followDialFailures.set(shareId, reason)
+    ctx.recordSessionEvent(`follow-dial-failed-${reason}`)
   }
 
 export const removeSession =
@@ -1636,7 +1664,7 @@ const deliverStopNotice = async (ctx: SharingContext, pending: PendingStopNotice
   }
   const stream = await dialShareStream(
     node,
-    pending.addresses,
+    shareDialAddresses(pending.addresses, pending.sourcePeerId),
     SHARE_STREAM_PROTOCOL,
     node
       .getConnections()
@@ -1786,6 +1814,22 @@ const sweepExpiredFollow = (
   return true
 }
 
+export const reconnectSavedFollow = async (
+  ctx: SharingContext,
+  shareId: string,
+  entry: FollowEntry,
+): Promise<void> => {
+  try {
+    await ctx.runtimeApi!.acceptShare(entry.url, {
+      localName: entry.localName,
+      saved: entry.saved,
+    })
+    ctx.followDialFailures.delete(shareId)
+  } catch (error) {
+    recordFollowDialFailure(ctx)(shareId, followDialFailureReason(error, ctx.followed.get(shareId)))
+  }
+}
+
 const reconnectFollow = (ctx: SharingContext, shareId: string, entry: FollowEntry, now: number) => {
   if (ctx.returnShareReceiver === 'external' || ctx.followersSuspended) return
   if (entry.connected || ctx.viewerClosers.has(shareId) || ctx.reconnecting.has(shareId)) return
@@ -1793,7 +1837,9 @@ const reconnectFollow = (ctx: SharingContext, shareId: string, entry: FollowEntr
   try {
     parseShareInvitation(entry.url, now)
   } catch {
-    entry.terminal = entry.expiresAt !== null && now >= entry.expiresAt ? 'expired' : 'unavailable'
+    const expired = entry.expiresAt !== null && now >= entry.expiresAt
+    recordFollowDialFailure(ctx)(shareId, expired ? 'expired' : 'invalid')
+    entry.terminal = expired ? 'expired' : 'unavailable'
     if (entry.terminal === 'expired') {
       entry.endedAt = entry.expiresAt ?? now
       ctx.received.delete(shareId)
@@ -1809,10 +1855,7 @@ const reconnectFollow = (ctx: SharingContext, shareId: string, entry: FollowEntr
     return
   }
   ctx.reconnecting.add(shareId)
-  void ctx
-    .runtimeApi!.acceptShare(entry.url, { localName: entry.localName, saved: entry.saved })
-    .catch(() => undefined)
-    .finally(() => ctx.reconnecting.delete(shareId))
+  void reconnectSavedFollow(ctx, shareId, entry).finally(() => ctx.reconnecting.delete(shareId))
 }
 
 const sweepFollows = (ctx: SharingContext, now: number) => {

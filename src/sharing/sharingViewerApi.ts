@@ -25,7 +25,7 @@ import {
   type LocationObservationV1,
 } from '../location/locationObservation.ts'
 import type { ObservationReceipt } from './deliveryReceipt.ts'
-import { createProtocolMessagePort, dialShareStream } from './browserPeer.ts'
+import { createProtocolMessagePort, dialShareStream, shareDialAddresses } from './browserPeer.ts'
 import { base64UrlToBytes } from './encoding.ts'
 import {
   PeerNamePreference,
@@ -331,7 +331,7 @@ const openComparisonPort = async (
 ) => {
   const stream = await dialShareStream(
     node,
-    capability.addresses,
+    shareDialAddresses(capability.addresses, capability.sourcePeerId),
     DEVICE_COMPARISON_PROTOCOL,
     node
       .getConnections()
@@ -604,7 +604,7 @@ const prepareAcceptance = async (ctx: SharingContext, url: string, options: Acce
 const openFollowStream = async (node: BrowserLibp2pNode, capability: ShareCapability) => {
   const stream = await dialShareStream(
     node,
-    capability.addresses,
+    shareDialAddresses(capability.addresses, capability.sourcePeerId),
     [...SHARE_STREAM_PROTOCOLS],
     node
       .getConnections()
@@ -983,7 +983,7 @@ const openFollowNameChannel = async (
 ) => {
   const names = await dialShareStream(
     state.node,
-    state.capability.addresses,
+    shareDialAddresses(state.capability.addresses, state.capability.sourcePeerId),
     PEER_NAMES_PROTOCOL,
     state.node
       .getConnections()

@@ -146,6 +146,15 @@ export interface NetworkDiagnostics {
   }[]
 }
 
+export const FOLLOW_DIAL_FAILURE_REASONS = [
+  'unreachable',
+  'invalid',
+  'expired',
+  'revoked',
+  'other',
+] as const
+export type FollowDialFailure = (typeof FOLLOW_DIAL_FAILURE_REASONS)[number]
+
 export interface SessionEvent {
   readonly sequence: number
   readonly at: number
@@ -160,6 +169,7 @@ export interface SessionEvent {
     | 'expired'
     | 'blocked'
     | 'stopped'
+    | `follow-dial-failed-${FollowDialFailure}`
   readonly activeSessions: number
 }
 

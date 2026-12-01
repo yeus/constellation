@@ -11,6 +11,7 @@ import {
   orderShareAddresses,
   offlineShareAddresses,
   reachableRelayAddresses,
+  shareDialAddresses,
   retryUnreachablePeerStart,
   UnreachablePeerError,
   requireReachablePeer,
@@ -51,6 +52,57 @@ test('resolves offline relay hints to authenticated source circuits at dial time
     stream,
   )
   assert.equal(address, target)
+})
+
+test('adds current relay hints to saved links after the relay identity changes', () => {
+  const source = 'source-identity'
+  const staleRelay = '/ip4/203.0.113.10/tcp/443/wss/p2p/stale-relay-identity'
+  const stale = `${staleRelay}/p2p-circuit/p2p/${source}`
+  const current = '/dns4/relay.example/tcp/443/wss'
+
+  assert.deepEqual(shareDialAddresses([stale], source, [current]), [stale, current])
+  assert.deepEqual(shareDialAddresses([current], source, [current]), [current])
+  assert.deepEqual(orderShareAddresses(shareDialAddresses([stale], source, [current])), [
+    current,
+    stale,
+  ])
+})
+
+test('falls back to a current relay hint when a saved relay address is unreachable', async () => {
+  const source = peerIdFromPrivateKey(await generateKeyPair('Ed25519')).toString()
+  const relay = peerIdFromPrivateKey(await generateKeyPair('Ed25519')).toString()
+  const stale = `/ip4/203.0.113.10/tcp/443/wss/p2p/stale-relay/p2p-circuit/p2p/${source}`
+  const hint = '/ip4/127.0.0.1/tcp/9111/ws'
+  const connected = `${hint}/p2p/${relay}`
+  const target = `${connected}/p2p-circuit/p2p/${source}`
+  const stream = {} as Stream
+  const attempts: string[] = []
+  const node = {
+    dial: async () => ({
+      remoteAddr: { toString: () => connected },
+      remotePeer: { toString: () => relay },
+    }),
+    dialProtocol: async (remote: { toString: () => string }) => {
+      const address = remote.toString()
+      attempts.push(address)
+      if (address === stale) throw new Error('Stale relay identity.')
+      return stream
+    },
+  } as unknown as BrowserLibp2pNode
+
+  assert.equal(
+    await dialShareStream(
+      node,
+      shareDialAddresses([stale], source, [hint]),
+      '/constellation/test/1.0.0',
+      [],
+      undefined,
+      5_000,
+      source,
+    ),
+    stream,
+  )
+  assert.deepEqual(attempts, [target])
 })
 
 test('finds a reserved relay address using the connected address form', () => {

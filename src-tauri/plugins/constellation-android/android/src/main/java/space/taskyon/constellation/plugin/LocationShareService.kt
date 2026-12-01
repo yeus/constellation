@@ -109,13 +109,19 @@ class LocationShareService : Service(), LocationListener {
   private var lastJournalSubmitted = -1L
   private var lastJournalConfirmed = -1L
   private var lastJournalSessionSequence = 0L
+  private var lastJournalDialFailureSequence = 0L
+  private var lastJournalDialFailureGeneration = -1L
   private var watchFixesSinceJournal = 0L
   private var refreshFixesSinceJournal = 0L
   private var lastFixJournalAt = -1L
   private val safeSessionKinds = setOf(
     "stream-open", "redeem-denied", "admitted", "left", "transport-closed",
     "heartbeat-timeout", "heartbeat-failed", "expired", "blocked", "stopped",
+    "follow-dial-failed-unreachable", "follow-dial-failed-invalid",
+    "follow-dial-failed-expired", "follow-dial-failed-revoked",
+    "follow-dial-failed-other",
   )
+  private val safeDialFailureReasons = setOf("unreachable", "invalid", "expired", "revoked", "other")
   private val journalHeartbeat = object : Runnable {
     override fun run() {
       if (finishing) return
@@ -885,6 +891,21 @@ class LocationShareService : Service(), LocationListener {
           journal.record("follow.history.status", "recorded=$recorded;enabled=$recordingFollows;owner=service")
           lastJournalRecorded = recorded
           lastJournalRecordingFollows = recordingFollows
+        }
+        val dialFailureGeneration = parsed.optJSONObject("status")?.optLong("generation", -1L) ?: -1L
+        if (dialFailureGeneration != lastJournalDialFailureGeneration) {
+          lastJournalDialFailureGeneration = dialFailureGeneration
+          lastJournalDialFailureSequence = 0L
+        }
+        val dialFailures = parsed.optJSONObject("status")?.optJSONArray("dialFailures")
+        for (index in 0 until (dialFailures?.length() ?: 0)) {
+          val failure = dialFailures?.optJSONObject(index) ?: continue
+          val sequence = failure.optLong("sequence", 0L)
+          val reason = failure.optString("reason")
+          if (sequence > lastJournalDialFailureSequence && reason in safeDialFailureReasons) {
+            journal.record("follow.dial.failed", "reason=$reason")
+            lastJournalDialFailureSequence = sequence
+          }
         }
         ShareServiceContract.receiverStatus = parsed.optJSONObject("status")?.toString()
         if (parsed.optBoolean("stopped")) ShareServiceContract.receiverStatus = null

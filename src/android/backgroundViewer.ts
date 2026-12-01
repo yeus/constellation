@@ -6,9 +6,14 @@ import {
 } from '../sharing/sharingRuntime.ts'
 import type { PrivateState, PrivateStateStore } from '../sharing/privateStore.ts'
 import { pruneFollowTrace, type FollowTraceEvent } from '../sharing/followTrace.ts'
+import { FOLLOW_DIAL_FAILURE_REASONS, type FollowDialFailure } from '../sharing/sharingContracts.ts'
 
 export interface BackgroundViewerSnapshot {
   readonly generation: number
+  readonly dialFailures?: readonly {
+    readonly sequence: number
+    readonly reason: FollowDialFailure
+  }[]
   readonly following: readonly {
     readonly shareId: string
     readonly status: SharingRuntimeState['following'][number]['status']
@@ -37,8 +42,13 @@ export const viewerPrivateState = (stored: PrivateState): PrivateState => ({
 export const backgroundViewerSnapshot = (
   generation: number,
   state: SharingRuntimeState,
+  dialFailures: readonly {
+    readonly sequence: number
+    readonly reason: FollowDialFailure
+  }[] = [],
 ): BackgroundViewerSnapshot => ({
   generation,
+  ...(dialFailures.length ? { dialFailures } : {}),
   following: state.following
     .filter(
       ({ saved, status }) =>
@@ -90,9 +100,17 @@ export const createBackgroundViewer = (options: {
   }
   const runtime = createSharingRuntime(location, undefined, restrictedStore, 'local')
   runtime.setVisible(false, false)
-  const unsubscribe = runtime.subscribe((state) =>
-    options.onState(backgroundViewerSnapshot(options.generation, state)),
-  )
+  const unsubscribe = runtime.subscribe((state) => {
+    const dialFailures = runtime
+      .networkDiagnostics()
+      .sessionEvents.flatMap(({ sequence, event }) => {
+        const reason = FOLLOW_DIAL_FAILURE_REASONS.find(
+          (candidate) => event === `follow-dial-failed-${candidate}`,
+        )
+        return reason ? [{ sequence, reason }] : []
+      })
+    options.onState(backgroundViewerSnapshot(options.generation, state, dialFailures))
+  })
   return {
     runtime,
     start: () => runtime.initialize(),

@@ -144,3 +144,17 @@ test('background viewer projection exposes only saved authorized observations, n
   assert.equal(JSON.stringify(result).includes('OTHER-URL'), false)
   assert.equal(JSON.stringify(result).includes('REVOKED-URL'), false)
 })
+
+test('background viewer exposes bounded follow dial failure diagnostics', () => {
+  const snapshot = backgroundViewerSnapshot(
+    4,
+    {
+      following: [],
+      received: [],
+    } as unknown as SharingRuntimeState,
+    [{ sequence: 9, reason: 'unreachable' }],
+  )
+
+  assert.deepEqual(snapshot.dialFailures, [{ sequence: 9, reason: 'unreachable' }])
+  assert.equal(JSON.stringify(snapshot).includes('private-share-id'), false)
+})

@@ -9,6 +9,7 @@ import type { PendingStopNotice, PrivateStateStore, StoppedViewerRecord } from '
 import type { NetworkRestriction } from './sharePolicy.ts'
 import type {
   EndedSourceShare,
+  FollowDialFailure,
   FollowEntry,
   OldShareSummary,
   PendingViewerApproval,
@@ -53,6 +54,7 @@ const createRelationStores = () => {
   const approvedReturnLinks = new Set<string>()
   const pendingViewerApprovals = new Map<string, PendingViewerApproval>()
   const pendingReturns = new Map<string, string>()
+  const followDialFailures = new Map<string, FollowDialFailure>()
   const oldSharing = new Map<string, OldShareSummary>()
   const oldSeeing = new Map<string, OldShareSummary>()
   const stoppedViewers = new Map<string, StoppedViewerRecord>()
@@ -75,6 +77,7 @@ const createRelationStores = () => {
     approvedReturnLinks,
     pendingViewerApprovals,
     pendingReturns,
+    followDialFailures,
     oldSharing,
     oldSeeing,
     stoppedViewers,

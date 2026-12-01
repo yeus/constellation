@@ -102,6 +102,15 @@ test('native heartbeat samples accessible power states without logging locations
   assert.match(service, /journal\.record\("sharing\.session"/)
   assert.match(service, /lastJournalSessionSequence/)
   assert.match(service, /safeSessionKinds/)
+  for (const reason of ['unreachable', 'invalid', 'expired', 'revoked', 'other']) {
+    assert.ok(
+      service.includes(`follow-dial-failed-${reason}`),
+      `Missing allowlisted follow dial failure ${reason}`,
+    )
+  }
+  assert.match(service, /journal\.record\("follow\.dial\.failed", "reason=\$reason"\)/)
+  assert.match(service, /safeDialFailureReasons/)
+  assert.match(service, /lastJournalDialFailureGeneration/)
   assert.match(service, /state in setOf\("retry", "connected", "pending", "error"\)/)
   assert.match(service, /Intent\.ACTION_BATTERY_LOW/)
   assert.match(service, /PowerManager\.ACTION_POWER_SAVE_MODE_CHANGED/)

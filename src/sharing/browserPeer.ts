@@ -49,6 +49,17 @@ export const offlineShareAddresses = (
     )
     .slice(0, 4)
 
+/**
+ * Saved capabilities can advertise a relay identity from an earlier relay
+ * process. Keep those addresses as hints, but append the current configured
+ * relay hints so a restarted relay does not permanently strand a saved link.
+ */
+export const shareDialAddresses = (
+  addresses: readonly string[],
+  sourcePeerId: string,
+  relays: readonly string[] = configuredRelays(),
+): string[] => [...new Set([...addresses, ...offlineShareAddresses(sourcePeerId, relays)])]
+
 export const reachableRelayAddresses = (
   addresses: readonly string[],
   connectedRelayAddress: string,

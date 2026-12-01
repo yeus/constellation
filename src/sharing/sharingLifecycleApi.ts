@@ -5,7 +5,7 @@ import { isDefaultMapCamera, MapCameraSchema } from '../map/mapCamera.ts'
 
 import { SHARE_STREAM_PROTOCOLS } from './shareProtocol.ts'
 import { classifyTransport } from './transport.ts'
-import { restoreFollows } from './sharingHelpers.ts'
+import { reconnectSavedFollow, restoreFollows } from './sharingHelpers.ts'
 
 import type { SharingContext } from './sharingContext.ts'
 
@@ -119,14 +119,9 @@ const createSetFollowingSuspended =
     }
     ctx.followersSuspended = false
     await Promise.allSettled(
-      [...ctx.followed.values()]
-        .filter((entry) => entry.saved && !entry.terminal && !entry.approvalDenied)
-        .map((entry) =>
-          ctx.runtimeApi!.acceptShare(entry.url, {
-            localName: entry.localName,
-            saved: true,
-          }),
-        ),
+      [...ctx.followed.entries()]
+        .filter(([, entry]) => entry.saved && !entry.terminal && !entry.approvalDenied)
+        .map(([shareId, entry]) => reconnectSavedFollow(ctx, shareId, { ...entry, saved: true })),
     )
     ctx.publish()
   }
@@ -155,8 +150,8 @@ const createInitialize =
         ctx.locationSource.start()
       }
     }
-    const pending = [...ctx.followed.values()].filter(
-      (entry) =>
+    const pending = [...ctx.followed.entries()].filter(
+      ([, entry]) =>
         ctx.returnShareReceiver === 'local' &&
         !ctx.followersSuspended &&
         !entry.connected &&
@@ -164,9 +159,7 @@ const createInitialize =
         !entry.approvalDenied,
     )
     void Promise.allSettled(
-      pending.map((entry) =>
-        ctx.runtimeApi!.acceptShare(entry.url, { localName: entry.localName, saved: entry.saved }),
-      ),
+      pending.map(([shareId, entry]) => reconnectSavedFollow(ctx, shareId, entry)),
     )
   }
 
