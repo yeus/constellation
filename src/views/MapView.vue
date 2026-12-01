@@ -624,12 +624,9 @@
       role="region"
       aria-label="Return location offered"
     >
-      <p class="eyebrow">Private return share</p>
-      <strong>A viewer wants to share their location back</strong>
-      <p>
-        Save permission now. This location and future authenticated share-backs from the same link
-        will be received when available.
-      </p>
+      <p class="eyebrow">Location share-back</p>
+      <strong>Allow share-back?</strong>
+      <p>This covers this link and future share-backs from it.</p>
       <div class="preview-actions">
         <button
           class="primary-action"
@@ -637,7 +634,7 @@
           :disabled="changingReturnOffer"
           @click="acceptReturnOffer"
         >
-          {{ changingReturnOffer ? 'Saving…' : 'Accept share-backs' }}
+          {{ changingReturnOffer ? 'Saving…' : 'Allow' }}
         </button>
         <button
           class="secondary-action"

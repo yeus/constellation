@@ -522,7 +522,7 @@ test('share-back requires the normal options dialog and preserves chosen precisi
       expect(result.name).toBe('Return to River')
       expect(result.expiresAt).toBeGreaterThanOrEqual(startedAt + 8 * 60 * 60_000)
       expect(result.expiresAt).toBeLessThanOrEqual(Date.now() + 8 * 60 * 60_000)
-      await offer.getByRole('button', { name: 'Accept share-backs' }).click()
+      await offer.getByRole('button', { name: 'Allow', exact: true }).click()
       await expect(waiting).toHaveCount(0, { timeout: 30_000 })
       const peers = await openPeerFilter(viewer, 'Viewing')
       const river = peers.locator('.peer-list__item').filter({ hasText: 'River' })
@@ -605,7 +605,8 @@ test('return consent applies to every viewer of the same original link', async (
 
     const offer = source.getByRole('region', { name: 'Return location offered' })
     await expect(offer).toBeVisible({ timeout: 30_000 })
-    await expect(offer).toContainText('A viewer wants to share their location back')
+    await expect(offer).toContainText('Allow share-back?')
+    await expect(offer).toContainText('This covers this link and future share-backs from it')
     await source.getByRole('button', { name: 'Open menu' }).click()
     await source.getByRole('button', { name: 'P2P diagnostics' }).click()
     const connections = await source
@@ -658,7 +659,7 @@ test('return consent applies to every viewer of the same original link', async (
         { timeout: 30_000 },
       )
       .toBe(2)
-    await offer.getByRole('button', { name: 'Accept share-backs' }).click()
+    await offer.getByRole('button', { name: 'Allow', exact: true }).click()
     await expect
       .poll(
         () =>
