@@ -112,6 +112,7 @@ import {
   AttributionControl,
   Map,
   NavigationControl,
+  type ExpressionSpecification,
   type GeoJSONSource,
   type MapMouseEvent,
 } from 'maplibre-gl'
@@ -209,8 +210,20 @@ const runtime = createPmtilesRuntime({ maxBytes: props.cacheMaxBytes })
 let map: Map | null = null
 let presentationFrame: number | undefined
 
+// MapLibre paints outside CSS, so it reads the current theme tokens whenever the style loads.
+const locationColor = (root: Element) => {
+  const style = getComputedStyle(root)
+  return [
+    'case',
+    ['==', ['get', 'isOwn'], true],
+    style.getPropertyValue('--own-position-color').trim(),
+    ['coalesce', ['get', 'color'], style.getPropertyValue('--accent').trim()],
+  ] as ExpressionSpecification
+}
+
 const addLocationLayers = (target: Map): void => {
   if (target.getSource(LOCATION_SOURCE_ID)) return
+  const color = locationColor(target.getContainer())
   target.addSource(LOCATION_SOURCE_ID, {
     type: 'geojson',
     data: createLocationFeatureCollection(props.locations, target.getZoom()),
@@ -221,7 +234,7 @@ const addLocationLayers = (target: Map): void => {
     source: LOCATION_SOURCE_ID,
     filter: ['==', ['geometry-type'], 'Polygon'],
     paint: {
-      'fill-color': ['coalesce', ['get', 'color'], '#f78f3b'],
+      'fill-color': color,
       'fill-opacity': ['match', ['get', 'state'], 'stale', 0.1, 'delayed', 0.18, 0.26],
     },
   })
@@ -230,7 +243,7 @@ const addLocationLayers = (target: Map): void => {
     type: 'line',
     source: LOCATION_SOURCE_ID,
     filter: ['==', ['geometry-type'], 'Polygon'],
-    paint: { 'line-color': ['coalesce', ['get', 'color'], '#f78f3b'], 'line-width': 2 },
+    paint: { 'line-color': color, 'line-width': 2 },
   })
   target.addLayer({
     id: `${LOCATION_SOURCE_ID}-points`,
@@ -238,10 +251,10 @@ const addLocationLayers = (target: Map): void => {
     source: LOCATION_SOURCE_ID,
     filter: ['all', ['==', ['geometry-type'], 'Point'], ['==', ['get', 'isOwn'], true]],
     paint: {
-      'circle-color': ['coalesce', ['get', 'color'], '#f78f3b'],
+      'circle-color': color,
       'circle-opacity': ['match', ['get', 'state'], 'stale', 0.45, 'delayed', 0.7, 1],
       'circle-radius': LOCATION_MARKER_RADIUS_PX,
-      'circle-stroke-color': theme.value === 'dark' ? '#ffffff' : '#2a3548',
+      'circle-stroke-color': '#ffffff',
       'circle-stroke-width': LOCATION_MARKER_STROKE_PX,
     },
   })
@@ -534,8 +547,8 @@ onBeforeUnmount(() => {
 }
 
 .location-map__group-area {
-  fill: rgba(67, 142, 201, 0.09);
-  stroke: #438ec9;
+  fill: color-mix(in srgb, var(--map-group-color) 9%, transparent);
+  stroke: var(--map-group-color);
   stroke-width: 2;
   stroke-dasharray: 6 3;
   vector-effect: non-scaling-stroke;
@@ -543,7 +556,7 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 .location-map__group-area:focus-visible {
-  outline: 2px solid #438ec9;
+  outline: 2px solid var(--map-group-color);
   outline-offset: 3px;
 }
 
@@ -681,7 +694,7 @@ onBeforeUnmount(() => {
 .location-map__notice {
   position: absolute;
   z-index: 1;
-  top: 4.25rem;
+  top: calc(4.25rem + env(safe-area-inset-top, 0px));
   left: 1rem;
   right: 1rem;
   width: fit-content;

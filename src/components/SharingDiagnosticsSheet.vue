@@ -1,139 +1,127 @@
 <template>
-  <div class="sheet-backdrop">
-    <section
-      class="share-sheet sharing-diagnostics"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="sharing-diagnostics-title"
+  <SheetShell
+    title="Sharing diagnostics"
+    title-id="sharing-diagnostics-title"
+    eyebrow="Executable checks"
+    sheet-class="sharing-diagnostics"
+    @close="leave"
+  >
+    <button class="secondary-action" type="button" @click="leave">Back to diagnostics</button>
+    <p class="field-help">
+      Run one check, a category, or the suite. Local checks include browser capabilities, the
+      PMTiles map cache and location markers. Paired checks use fictional locations over your actual
+      network. They create temporary test links and leave your ordinary shares alone.
+    </p>
+    <label
+      >Category<select v-model="category" :disabled="running" aria-label="Category">
+        <option v-for="entry in categories" :key="entry.id" :value="entry.id">
+          {{ entry.name }}
+        </option>
+      </select></label
     >
-      <header class="sheet-header">
-        <div>
-          <p class="eyebrow">Executable checks</p>
-          <h2 id="sharing-diagnostics-title">Sharing diagnostics</h2>
-        </div>
-        <button class="icon-button" type="button" aria-label="Close" @click="leave">
-          <CloseIcon />
-        </button>
-      </header>
-      <button class="secondary-action" type="button" @click="leave">Back to diagnostics</button>
-      <p class="field-help">
-        Run one check, a category, or the suite. Local checks include browser capabilities, the
-        PMTiles map cache and location markers. Paired checks use fictional locations over your
-        actual network. They create temporary test links and leave your ordinary shares alone.
-      </p>
+    <label>Find a test<input v-model="filter" aria-label="Find a test" type="search" /></label>
+    <label
+      >Pairing role<select v-model="role" :disabled="running" aria-label="Pairing role">
+        <option value="none">Local checks only</option>
+        <option value="host">Start a test pair</option>
+        <option value="join">Join a test pair</option>
+      </select></label
+    >
+    <p v-if="role !== 'none'" class="field-help">
+      Run the same named check on both devices. Start on the host, then copy or scan its temporary
+      link on the joining device. Every check needs a new link. Category/all runs pause so the
+      joining device can enter the next link. You have three minutes to pair and complete each
+      check; cancel at any time.
+    </p>
+    <template v-if="role === 'join'">
       <label
-        >Category<select v-model="category" :disabled="running" aria-label="Category">
-          <option v-for="entry in categories" :key="entry.id" :value="entry.id">
-            {{ entry.name }}
-          </option>
-        </select></label
+        >Diagnostic partner link<input
+          v-model="partnerUrl"
+          aria-label="Diagnostic partner link"
+          autocomplete="off"
+          spellcheck="false"
+      /></label>
+      <button v-if="canScan" class="secondary-action" type="button" @click="scannerOpen = true">
+        Scan diagnostic QR code
+      </button>
+    </template>
+    <label class="check-option"
+      ><input v-model="includeGuided" type="checkbox" :disabled="running" /> Include guided expiry,
+      network and Android checks in category/all runs</label
+    >
+    <label v-if="native && role === 'host'" class="check-option"
+      ><input v-model="nativeConsent" type="checkbox" :disabled="running" /> Allow the temporary
+      Android check to share my real location with the paired device</label
+    >
+    <p v-if="native && role === 'host'" class="field-help">
+      Android background checks need location and notification permissions. Lock and unlock the
+      phone and move a short distance where safe so a fresh fix can be checked.
+    </p>
+    <div class="diagnostic-actions">
+      <button class="primary-action" type="button" :disabled="running" @click="run(category)">
+        Run selected category
+      </button>
+      <button class="primary-action" type="button" :disabled="running" @click="run('all')">
+        Run all diagnostics
+      </button>
+      <button
+        v-if="running"
+        class="secondary-action"
+        type="button"
+        :disabled="cancelling"
+        @click="cancel"
       >
-      <label>Find a test<input v-model="filter" aria-label="Find a test" type="search" /></label>
+        {{ cancelling ? 'Cancelling…' : 'Cancel run' }}
+      </button>
+      <button class="secondary-action" type="button" :disabled="!results.length" @click="copy">
+        Copy results
+      </button>
+    </div>
+    <p class="field-help" role="status" aria-live="polite">{{ stage }}</p>
+    <div v-if="invitation" class="diagnostic-invitation">
+      <img v-if="qrCode" :src="qrCode" alt="Diagnostic pairing QR code" />
       <label
-        >Pairing role<select v-model="role" :disabled="running" aria-label="Pairing role">
-          <option value="none">Local checks only</option>
-          <option value="host">Start a test pair</option>
-          <option value="join">Join a test pair</option>
-        </select></label
-      >
-      <p v-if="role !== 'none'" class="field-help">
-        Run the same named check on both devices. Start on the host, then copy or scan its temporary
-        link on the joining device. Every check needs a new link. Category/all runs pause so the
-        joining device can enter the next link. You have three minutes to pair and complete each
-        check; cancel at any time.
-      </p>
-      <template v-if="role === 'join'">
-        <label
-          >Diagnostic partner link<input
-            v-model="partnerUrl"
-            aria-label="Diagnostic partner link"
-            autocomplete="off"
-            spellcheck="false"
-        /></label>
-        <button v-if="canScan" class="secondary-action" type="button" @click="scannerOpen = true">
-          Scan diagnostic QR code
-        </button>
-      </template>
-      <label class="check-option"
-        ><input v-model="includeGuided" type="checkbox" :disabled="running" /> Include guided
-        expiry, network and Android checks in category/all runs</label
-      >
-      <label v-if="native && role === 'host'" class="check-option"
-        ><input v-model="nativeConsent" type="checkbox" :disabled="running" /> Allow the temporary
-        Android check to share my real location with the paired device</label
-      >
-      <p v-if="native && role === 'host'" class="field-help">
-        Android background checks need location and notification permissions. Lock and unlock the
-        phone and move a short distance where safe so a fresh fix can be checked.
-      </p>
-      <div class="diagnostic-actions">
-        <button class="primary-action" type="button" :disabled="running" @click="run(category)">
-          Run selected category
-        </button>
-        <button class="primary-action" type="button" :disabled="running" @click="run('all')">
-          Run all diagnostics
-        </button>
-        <button
-          v-if="running"
-          class="secondary-action"
-          type="button"
-          :disabled="cancelling"
-          @click="cancel"
-        >
-          {{ cancelling ? 'Cancelling…' : 'Cancel run' }}
-        </button>
-        <button class="secondary-action" type="button" :disabled="!results.length" @click="copy">
-          Copy results
-        </button>
-      </div>
-      <p class="field-help" role="status" aria-live="polite">{{ stage }}</p>
-      <div v-if="invitation" class="diagnostic-invitation">
-        <img v-if="qrCode" :src="qrCode" alt="Diagnostic pairing QR code" />
-        <label
-          >Diagnostic pairing link<input
-            :value="invitation"
-            aria-label="Diagnostic pairing link"
-            readonly
-        /></label>
-        <button class="secondary-action" type="button" @click="copyInvitation">
-          Copy pairing link
-        </button>
-      </div>
-      <ul class="diagnostic-tests">
-        <li v-for="entry in visibleTests" :key="entry.id" role="group" :aria-label="entry.name">
-          <strong>{{ entry.name }}</strong>
-          <p class="field-help">{{ entry.description }}</p>
-          <button class="secondary-action" type="button" :disabled="running" @click="run(entry.id)">
-            Run test
-          </button>
-          <span
-            v-if="results.find((result) => result.id === entry.id)"
-            class="diagnostic-outcome"
-            >{{ results.find((result) => result.id === entry.id)?.status }}</span
-          >
-        </li>
-      </ul>
-      <label
-        >Diagnostic results<textarea
-          aria-label="Diagnostic results"
-          :value="report"
+        >Diagnostic pairing link<input
+          :value="invitation"
+          aria-label="Diagnostic pairing link"
           readonly
-          rows="8"
-        />
-      </label>
-      <p class="field-help">
-        Results contain build information, check outcomes, timings and transport types. Locations,
-        share links, peer IDs and network addresses are excluded. Skipped checks are not passes.
-      </p>
-    </section>
+      /></label>
+      <button class="secondary-action" type="button" @click="copyInvitation">
+        Copy pairing link
+      </button>
+    </div>
+    <ul class="diagnostic-tests">
+      <li v-for="entry in visibleTests" :key="entry.id" role="group" :aria-label="entry.name">
+        <strong>{{ entry.name }}</strong>
+        <p class="field-help">{{ entry.description }}</p>
+        <button class="secondary-action" type="button" :disabled="running" @click="run(entry.id)">
+          Run test
+        </button>
+        <span v-if="results.find((result) => result.id === entry.id)" class="diagnostic-outcome">{{
+          results.find((result) => result.id === entry.id)?.status
+        }}</span>
+      </li>
+    </ul>
+    <label
+      >Diagnostic results<textarea
+        aria-label="Diagnostic results"
+        :value="report"
+        readonly
+        rows="8"
+      />
+    </label>
+    <p class="field-help">
+      Results contain build information, check outcomes, timings and transport types. Locations,
+      share links, peer IDs and network addresses are excluded. Skipped checks are not passes.
+    </p>
     <QrScannerSheet v-if="scannerOpen" @close="scannerOpen = false" @scan="acceptScan" />
-  </div>
+  </SheetShell>
 </template>
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { createShareQr } from '../sharing/shareQr.ts'
-import CloseIcon from './icons/CloseIcon.vue'
+import SheetShell from './SheetShell.vue'
 import QrScannerSheet from './QrScannerSheet.vue'
 import type { createAndroidBackgroundSharing } from '../android/backgroundSharing.ts'
 import { createDiagnosticSession } from '../diagnostics/diagnosticSession.ts'

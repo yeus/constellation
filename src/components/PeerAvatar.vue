@@ -4,7 +4,7 @@
     :style="color ? { '--peer-avatar-color': color } : undefined"
     aria-hidden="true"
   >
-    <Hourglass v-if="waiting" aria-label="Waiting for a viewer" />
+    <Hourglass v-if="waiting" />
     <template v-else>{{ peerInitials(name) }}</template>
   </span>
 </template>

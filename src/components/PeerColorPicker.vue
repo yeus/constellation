@@ -1,8 +1,8 @@
 <template>
   <details class="peer-color-picker">
-    <summary :aria-label="`Change color for ${label}`" title="Choose location color">
+    <summary :aria-label="`Change colour for ${label}`" title="Choose location colour">
       <span class="peer-color-picker__swatch" :style="{ backgroundColor: color }" />
-      <span>Color</span>
+      <span>Colour</span>
     </summary>
     <div class="peer-color-picker__controls">
       <div
@@ -37,7 +37,7 @@
           min="0"
           max="100"
           step="1"
-          aria-label="Color brightness"
+          aria-label="Colour brightness"
           :style="{ accentColor: preview }"
           @change="commit"
         />
@@ -48,7 +48,7 @@
           class="peer-color-picker__hex"
           type="text"
           :value="preview"
-          aria-label="Location color hex"
+          aria-label="Location colour hex"
           maxlength="7"
           spellcheck="false"
           @change="applyHex"

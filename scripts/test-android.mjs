@@ -599,8 +599,10 @@ const createCdpClient = ({
 
 const clickButton = (cdp, label) =>
   cdp.evaluate(`(() => {
+  // Icon-only buttons such as Open menu expose their name only through aria-label.
   const button = [...document.querySelectorAll("button")]
-    .find((candidate) => candidate.textContent?.includes(${JSON.stringify(label)}));
+    .find((candidate) => candidate.getAttribute('aria-label') === ${JSON.stringify(label)} ||
+      candidate.textContent?.includes(${JSON.stringify(label)}));
   if (!button) return false;
   button.click();
   return true;
@@ -2774,7 +2776,7 @@ const followOnAndroid = async (
   } catch (error) {
     const state = await cdp.evaluate(`(() => ({
       online: document.body?.innerText?.includes('P2P online') === true,
-      following: document.body?.innerText?.includes('Seeing 1') === true,
+      following: document.body?.innerText?.includes('Following 1') === true,
       followDialog: Boolean(document.querySelector('[aria-labelledby="follow-title"]')),
       nicknamePrompt: Boolean(document.querySelector('[aria-label="Keep following"]')),
       invalidLink: document.body?.innerText?.includes('not a valid location link') === true,
@@ -2787,7 +2789,7 @@ const followOnAndroid = async (
   await afterConsent?.()
   try {
     await waitFor(
-      () => androidTextIncludes(cdp, `Seeing ${expectedCount}`),
+      () => androidTextIncludes(cdp, `Following ${expectedCount}`),
       'the Android follow',
       120_000,
     )
@@ -2860,7 +2862,7 @@ const followOnAndroid = async (
       storageTooLarge: document.body?.innerText?.includes('too large') === true,
       saved: document.body?.innerText?.includes('Saved') === true,
       connected: document.body?.innerText?.includes('Connected') === true,
-      seeingTwo: document.body?.innerText?.includes('Seeing 2') === true,
+      seeingTwo: document.body?.innerText?.includes('Following 2') === true,
       visibility: document.visibilityState,
       focused: document.hasFocus(),
       ipcPresent: typeof window.__TAURI_INTERNALS__?.ipc === 'function',
@@ -3047,12 +3049,12 @@ const followInBrowser = async (page, url, expectedCount) => {
   await addBrowserPeer(page)
   await page
     .locator('.dock-peers')
-    .filter({ hasText: `Seeing ${expectedCount}` })
+    .filter({ hasText: `Following ${expectedCount}` })
     .waitFor()
 }
 
 const verifyAndroidTwoLocations = async (cdp, label) => {
-  await selectNativePeerFilter(cdp, 'Viewing')
+  await selectNativePeerFilter(cdp, 'Following')
   await waitFor(
     () =>
       cdp.evaluate(
@@ -3085,7 +3087,7 @@ const verifyAndroidTwoLocations = async (cdp, label) => {
 }
 
 const verifyAndroidFollowingControls = async (cdp) => {
-  await selectNativePeerFilter(cdp, 'Viewing')
+  await selectNativePeerFilter(cdp, 'Following')
   await waitFor(
     () =>
       cdp.evaluate(
@@ -3191,7 +3193,7 @@ const verifyAndroidFollowingControls = async (cdp) => {
     'single Android follow map focus',
   )
 
-  await selectNativePeerFilter(cdp, 'Viewing')
+  await selectNativePeerFilter(cdp, 'Following')
   const focusedAll = await cdp.evaluate(`(() => {
     const dialog = document.querySelector('.peer-list');
     const button = [...(dialog?.querySelectorAll('button') ?? [])]
@@ -3236,7 +3238,7 @@ const currentSourceViewerCount = async (cdp) => {
 }
 
 const androidFollowStatus = async (cdp, name) => {
-  await selectNativePeerFilter(cdp, 'Viewing')
+  await selectNativePeerFilter(cdp, 'Following')
   await expandNativePeerRows(cdp)
   const status = await cdp.evaluate(`(() => {
     const row = [...document.querySelectorAll('.peer-list article.peer-link-item')]
@@ -3254,7 +3256,7 @@ const androidFollowStatus = async (cdp, name) => {
 }
 
 const browserFollowStatus = async (page, name) => {
-  const peers = await openBrowserPeerFilter(page, 'Viewing')
+  const peers = await openBrowserPeerFilter(page, 'Following')
   const row = peers.locator('.peer-link-item').filter({ hasText: name })
   const text = (await row.count()) === 1 ? await row.innerText() : ''
   await peers.getByRole('button', { name: 'Close' }).click()
@@ -3318,7 +3320,7 @@ const sourceNativeStatus = async (cdp) =>
   })()`)
 
 const browserStopEffect = async (page, cdp, name) => {
-  const peers = await openBrowserPeerFilter(page, 'Viewing')
+  const peers = await openBrowserPeerFilter(page, 'Following')
   const following = peers.locator('.peer-list__item').filter({ hasText: name })
   if (!(await following.evaluate((item) => item.open))) {
     await following.locator('.peer-list__summary').click()
@@ -3533,7 +3535,7 @@ const runThreeWayFlow = async (firstSerial, secondSerial) => {
       desktop,
     )
     console.log('Second Android peer received both locations and saw two viewers.')
-    const desktopPeers = await openBrowserPeerFilter(desktop, 'Viewing')
+    const desktopPeers = await openBrowserPeerFilter(desktop, 'Following')
     await desktopPeers
       .locator('.peer-list__map-action:not(:disabled)')
       .first()
@@ -3544,7 +3546,7 @@ const runThreeWayFlow = async (firstSerial, secondSerial) => {
       75_000,
     )
     await desktop
-      .getByRole('dialog', { name: 'Following' })
+      .getByRole('dialog', { name: 'Peers' })
       .getByRole('button', { name: 'Close' })
       .click()
     await openBrowserPeerFilter(desktop, 'Sharing')
@@ -3560,10 +3562,10 @@ const runThreeWayFlow = async (firstSerial, secondSerial) => {
       adbFor(firstSerial, ['shell', 'am', 'start', '-n', `${packageName}/.MainActivity`])
       first = await connectCdp(firstSerial, 9222)
       await waitFor(
-        () => androidTextIncludes(first, 'Seeing 2'),
+        () => androidTextIncludes(first, 'Following 2'),
         'saved Android follows after restart',
       )
-      await selectNativePeerFilter(first, 'Viewing')
+      await selectNativePeerFilter(first, 'Following')
       await expandNativePeerRows(first)
       const restoredFollows =
         await first.evaluate(`([...document.querySelectorAll('.peer-list article.peer-link-item')]
@@ -3691,7 +3693,7 @@ const runDirectTransportSmoke = async () => {
       )
     }
     await addBrowserPeer(viewer)
-    const peers = await openBrowserPeerFilter(viewer, 'Viewing')
+    const peers = await openBrowserPeerFilter(viewer, 'Following')
     try {
       await peers.locator('.peer-list__map-action:not(:disabled)').waitFor({ timeout: 30_000 })
     } catch (error) {
@@ -4388,14 +4390,17 @@ const describeInvitationAddresses = (viewer, shareUrl) =>
 
 const verifyBrowserRevocation = async (viewer, cdp) => {
   try {
-    await viewer.locator('.dock-peers').filter({ hasText: 'Seeing 0' }).waitFor({ timeout: 15_000 })
+    await viewer
+      .locator('.dock-peers')
+      .filter({ hasText: 'Following 0' })
+      .waitFor({ timeout: 15_000 })
   } catch (error) {
     throw new Error(
       `Revocation delivery failed: ${JSON.stringify({
         source: await readBackgroundTransportSummary(cdp),
         viewerStillFollowing: await viewer
           .locator('.dock-peers')
-          .filter({ hasText: 'Seeing 1' })
+          .filter({ hasText: 'Following 1' })
           .isVisible(),
         viewerOnline: await viewer.getByText('P2P online').isVisible(),
       })}`,
@@ -4406,12 +4411,12 @@ const verifyBrowserRevocation = async (viewer, cdp) => {
   if (await openSheet.isVisible()) {
     await openSheet.getByRole('button', { name: 'Close', exact: true }).click()
   }
-  const history = await openBrowserPeerFilter(viewer, 'Viewing')
+  const history = await openBrowserPeerFilter(viewer, 'Following')
   await openBrowserFilterMenu(history)
   const showEnded = history.getByLabel('Show ended')
   if (!(await showEnded.isChecked())) await showEnded.check()
   await expect(history.locator('.peer-list__item')).toHaveCount(1)
-  await expect(history).toContainText('Viewed · revoked')
+  await expect(history).toContainText('Followed · Revoked')
   await expect(history.locator('.peer-list__map-action')).toHaveCount(0)
 }
 
@@ -4420,7 +4425,7 @@ const createBrowserReturnShare = async (page) => {
   if (await saved.isVisible()) {
     await saved.getByRole('button', { name: 'Share back' }).click()
   } else {
-    const peers = await openBrowserPeerFilter(page, 'Viewing')
+    const peers = await openBrowserPeerFilter(page, 'Following')
     const firstPeer = peers.locator('.peer-list__item').first()
     if (!(await firstPeer.evaluate((element) => element.open))) {
       await firstPeer.locator('.peer-list__summary').click()
@@ -4461,7 +4466,7 @@ const verifyNativeAutomaticReturn = async (cdp, browser, shareUrl) => {
       .click({ timeout: 30_000 })
     await createBrowserReturnShare(peer)
     await waitFor(
-      () => androidTextIncludes(cdp, 'Seeing 2'),
+      () => androidTextIncludes(cdp, 'Following 2'),
       'an automatically accepted second return',
       30_000,
     )
@@ -4470,11 +4475,8 @@ const verifyNativeAutomaticReturn = async (cdp, browser, shareUrl) => {
       'the acknowledged second return offer',
       30_000,
     )
-    assert.equal(
-      await androidTextIncludes(cdp, 'A viewer wants to share their location back'),
-      false,
-    )
-    await selectNativePeerFilter(cdp, 'Viewing')
+    assert.equal(await androidTextIncludes(cdp, 'Allow share-back?'), false)
+    await selectNativePeerFilter(cdp, 'Following')
     await waitFor(
       async () =>
         (await cdp.evaluate(
@@ -4752,7 +4754,7 @@ const runShareFlow = async (cdp, browser, options = {}) => {
   })
   try {
     await startBrowserLocationPreview(viewer)
-    const peers = await openBrowserPeerFilter(viewer, 'Viewing')
+    const peers = await openBrowserPeerFilter(viewer, 'Following')
     // v0.1.5 waits for an authenticated viewer before starting the periodic
     // watch. API 29 requestSingleUpdate does not replay a pre-watch emulator
     // fix, so inject a new synthetic GPS fix only after admission.
@@ -4782,7 +4784,7 @@ const runShareFlow = async (cdp, browser, options = {}) => {
     )
   }
   await viewer.locator('.peer-list__map-action:not(:disabled)').first().click()
-  await openBrowserPeerFilter(viewer, 'Viewing')
+  await openBrowserPeerFilter(viewer, 'Following')
   const updatesBeforeBackgroundFix = await receivedUpdateCount(viewer)
   console.log('[android-test] checking screen-on background update')
   injectShareFlowLocation('-70.0021', '40.0021')
@@ -4965,14 +4967,23 @@ const runShareFlow = async (cdp, browser, options = {}) => {
   await createBrowserReturnShare(viewer)
   console.log('[android-test] checking return offer')
   adb(['shell', 'am', 'start', '-n', `${packageName}/.MainActivity`])
-  await waitFor(
-    () => androidTextIncludes(cdp, 'A viewer wants to share their location back'),
-    'the private return offer in Android',
-    30_000,
-  )
-  assert.equal(await clickButton(cdp, 'Accept share-backs'), true)
   try {
-    await waitFor(() => androidTextIncludes(cdp, 'Seeing 1'), 'Android return viewer', 75_000)
+    await waitFor(
+      () => androidTextIncludes(cdp, 'Allow share-back?'),
+      'the private return offer in Android',
+      30_000,
+    )
+  } catch (error) {
+    const text = await cdp.evaluate('document.body.innerText')
+    const status = await readBackgroundStatus(cdp)
+    throw new Error(
+      `return offer prompt missing: text=${JSON.stringify(String(text).slice(0, 1500))} pendingOffers=${status.returnOfferCount}`,
+      { cause: error },
+    )
+  }
+  assert.equal(await clickButton(cdp, 'Allow'), true)
+  try {
+    await waitFor(() => androidTextIncludes(cdp, 'Following 1'), 'Android return viewer', 75_000)
   } catch (error) {
     const ui = await cdp.evaluate(`(() => {
       const text = document.body.innerText;
@@ -4984,9 +4995,11 @@ const runShareFlow = async (cdp, browser, options = {}) => {
         'Could not accept this return link.',
       ];
       return {
-        seeing: text.match(/Seeing (\\d+)/)?.[1] ?? null,
-        accepting: [...document.querySelectorAll('button')].some(button =>
-          button.textContent?.includes('Accept share-backs') && button.disabled),
+        following: text.match(/Following (\\d+)/)?.[1] ?? null,
+        // Visible app text only (no coordinates are rendered in the dock or cards).
+        visibleText: text.slice(0, 800),
+        allowPending: [...document.querySelectorAll('button')].some(button =>
+          button.textContent?.includes('Allow') && !button.disabled),
         errors: errors.filter(error => text.includes(error)),
       };
     })()`)
@@ -5021,7 +5034,7 @@ const runShareFlow = async (cdp, browser, options = {}) => {
       }
     }
     const followingRows = await bestEffort(async () => {
-      await selectNativePeerFilter(cdp, 'Viewing')
+      await selectNativePeerFilter(cdp, 'Following')
       await expandNativePeerRows(cdp)
       return cdp.evaluate(`
         [...document.querySelectorAll('.peer-list article.peer-link-item')]
@@ -5048,7 +5061,7 @@ const runShareFlow = async (cdp, browser, options = {}) => {
   }
   assert.equal(await androidTextIncludes(cdp, 'Someone shared a location with you'), false)
   assert.equal(await androidTextIncludes(cdp, 'Location link introduction'), false)
-  await selectNativePeerFilter(cdp, 'Viewing')
+  await selectNativePeerFilter(cdp, 'Following')
   await waitFor(
     () =>
       cdp.evaluate(`document.querySelectorAll('.peer-list__map-action:not(:disabled)').length > 0`),
@@ -5084,7 +5097,7 @@ const runShareFlow = async (cdp, browser, options = {}) => {
     cdp = await restartAndroidApp(cdp, 'Sharing 1', beforeRestart)
     if (options.repeatedDualRoleRestarts) {
       await waitFor(
-        () => androidTextIncludes(cdp, 'Seeing 2'),
+        () => androidTextIncludes(cdp, 'Following 2'),
         'both return locations to reappear after Android restart',
         30_000,
       )
@@ -5293,7 +5306,7 @@ const runStopNoticeSmoke = async () => {
 
     console.log('[android-test] checking an ordinary disconnect without a stop notice')
     adb(['shell', 'am', 'force-stop', packageName])
-    const viewingPeers = await openBrowserPeerFilter(viewer, 'Viewing')
+    const viewingPeers = await openBrowserPeerFilter(viewer, 'Following')
     await expect(viewingPeers).toContainText('Not connected', { timeout: 60_000 })
     await expect(viewingPeers).toContainText('No ended connections.')
     assert.equal((await readBrowserStopState(viewer)).pendingStopCount, 0)
@@ -5307,7 +5320,7 @@ const runStopNoticeSmoke = async () => {
 
     console.log('[android-test] checking an explicit stop while the source is offline')
     adb(['shell', 'am', 'force-stop', packageName])
-    const renewedPeers = await openBrowserPeerFilter(viewer, 'Viewing')
+    const renewedPeers = await openBrowserPeerFilter(viewer, 'Following')
     const savedPeer = renewedPeers.locator('.peer-list__item').filter({ hasText: 'Saved' }).first()
     await savedPeer.evaluate((element) => {
       element.open = true
@@ -5700,7 +5713,7 @@ const runReceiverStandbySmoke = async (soakMinutes = null) => {
     await waitFor(
       () =>
         cdp.evaluate(`
-      Boolean(document.body?.innerText?.includes('Seeing 1'))
+      Boolean(document.body?.innerText?.includes('Following 1'))
     `),
       'foreground viewer restoration after native Stop',
       30_000,

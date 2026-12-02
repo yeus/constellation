@@ -1,42 +1,111 @@
 <template>
-  <div class="sheet-backdrop" @click.self="emit('close')">
-    <section class="share-sheet" role="dialog" aria-modal="true" aria-labelledby="network-title">
-      <header class="sheet-header">
-        <div>
-          <p class="eyebrow">Private P2P network</p>
-          <h2 id="network-title">P2P diagnostics</h2>
-        </div>
-        <button class="icon-button" type="button" aria-label="Close" @click="emit('close')">
-          <CloseIcon />
-        </button>
-      </header>
+  <SheetShell
+    title="P2P diagnostics"
+    title-id="network-title"
+    eyebrow="Private P2P network"
+    @close="emit('close')"
+  >
+    <p class="field-help">
+      Connection roles and transports are shown without peer IDs, network addresses, or share links.
+    </p>
+    <button class="secondary-action" type="button" @click="revealed = !revealed">
+      {{ revealed ? 'Hide peer IDs and addresses' : 'Reveal peer IDs and addresses' }}
+    </button>
+    <p v-if="revealed" class="field-help">
+      Sensitive network metadata is visible on this screen. Do not share screenshots without
+      reviewing it.
+    </p>
+    <h3>App peer · {{ connectionStateLabel(foreground.peerStatus) }}</h3>
+    <p class="field-help">
+      Peers: Direct {{ foregroundCounts.direct }} · Via relay {{ foregroundCounts.viaRelay }} · Both
+      {{ foregroundCounts.both }}
+    </p>
+    <p class="field-help">
+      Local location: {{ location.status
+      }}<span v-if="'observation' in location">
+        · last fix {{ elapsed(location.observation.capturedAt) }} ago</span
+      >
+    </p>
+    <p v-if="foreground.connections.length === 0" class="field-help">
+      No active app-peer connections.
+    </p>
+    <ul v-else>
+      <li v-for="(connection, index) in foreground.connections" :key="index">
+        {{ connection.role }} · {{ connection.transport }} · {{ connection.direction }} ·
+        {{ connection.status }}
+        <span v-if="connection.connectedAt">
+          · connected {{ elapsed(connection.connectedAt) }} ago</span
+        >
+        <span v-if="revealed" class="sensitive"
+          >Peer ID: {{ connection.peerId }} · Address: {{ connection.remoteAddress }}</span
+        >
+      </li>
+    </ul>
+    <p v-if="foreground.sessionEvents?.length" class="field-help">
+      Recent sessions:
+      {{
+        foreground.sessionEvents
+          .slice(-5)
+          .map((event) => `${event.event} (${event.activeSessions} active)`)
+          .join(' · ')
+      }}
+    </p>
+    <template v-if="background">
+      <h3>
+        Android background peer ·
+        {{ background.peerStatus ? connectionStateLabel(background.peerStatus) : background.state }}
+      </h3>
       <p class="field-help">
-        Connection roles and transports are shown without peer IDs, network addresses, or share
-        links.
-      </p>
-      <button class="secondary-action" type="button" @click="revealed = !revealed">
-        {{ revealed ? 'Hide peer IDs and addresses' : 'Reveal peer IDs and addresses' }}
-      </button>
-      <p v-if="revealed" class="field-help">
-        Sensitive network metadata is visible on this screen. Do not share screenshots without
-        reviewing it.
-      </p>
-      <h3>App peer · {{ foreground.peerStatus }}</h3>
-      <p class="field-help">
-        Peers: Direct {{ foregroundCounts.direct }} · Via relay {{ foregroundCounts.viaRelay }} ·
-        Both {{ foregroundCounts.both }}
-      </p>
-      <p class="field-help">
-        Local location: {{ location.status
-        }}<span v-if="'observation' in location">
-          · last fix {{ elapsed(location.observation.capturedAt) }} ago</span
+        {{ backgroundViewerCount }} connected sessions across {{ background.shares.length }} links ·
+        location
+        {{ background.location.status }}
+        <span v-if="'observation' in background.location">
+          · last fix {{ elapsed(background.location.observation.capturedAt) }} ago</span
         >
       </p>
-      <p v-if="foreground.connections.length === 0" class="field-help">
-        No active app-peer connections.
+      <ul v-if="background.shares.some((share) => share.viewers?.length)">
+        <template v-for="share in background.shares" :key="share.shareId">
+          <li v-for="viewer in share.viewers ?? []" :key="viewer.fingerprint">
+            {{ viewer.displayName || 'Connected device' }} · last location submitted
+            {{ viewer.lastSubmittedAt ? `${elapsed(viewer.lastSubmittedAt)} ago` : 'not yet' }}
+            · delivery
+            <template v-if="viewer.deliveryVerification === 'unsupported'"
+              >unverified (older peer)</template
+            >
+            <template v-else-if="viewer.lastConfirmedAt"
+              >confirmed {{ elapsed(viewer.lastConfirmedAt) }} ago</template
+            >
+            <template v-else>awaiting acknowledgement</template>
+          </li>
+        </template>
+      </ul>
+      <p v-if="pausedShareCount" class="field-help">
+        Network restriction:
+        {{
+          background.pauseReason === 'metered'
+            ? 'metered network'
+            : background.pauseReason === 'data-saver'
+              ? 'Data Saver'
+              : 'not yet reported'
+        }}
+        · {{ pausedShareCount }} of {{ background.shares.length }} links paused · updates resume
+        automatically.
+      </p>
+      <p v-if="background.sampling" class="field-help">
+        Battery sampling: {{ background.sampling === 'saver' ? 'battery saver' : 'balanced' }}.
+      </p>
+      <p v-if="background.diagnostics" class="field-help">
+        Peers: Direct {{ backgroundCounts?.direct }} · Via relay {{ backgroundCounts?.viaRelay }} ·
+        Both {{ backgroundCounts?.both }}
+      </p>
+      <p v-if="!background.diagnostics" class="field-help">
+        Detailed native connections are unavailable in this build.
+      </p>
+      <p v-else-if="background.diagnostics.connections.length === 0" class="field-help">
+        No active background-peer connections.
       </p>
       <ul v-else>
-        <li v-for="(connection, index) in foreground.connections" :key="index">
+        <li v-for="(connection, index) in background.diagnostics.connections" :key="index">
           {{ connection.role }} · {{ connection.transport }} · {{ connection.direction }} ·
           {{ connection.status }}
           <span v-if="connection.connectedAt">
@@ -47,90 +116,17 @@
           >
         </li>
       </ul>
-      <p v-if="foreground.sessionEvents?.length" class="field-help">
-        Recent sessions:
+      <p v-if="background.diagnostics?.sessionEvents?.length" class="field-help">
+        Recent background sessions:
         {{
-          foreground.sessionEvents
+          background.diagnostics.sessionEvents
             .slice(-5)
             .map((event) => `${event.event} (${event.activeSessions} active)`)
             .join(' · ')
         }}
       </p>
-      <template v-if="background">
-        <h3>Android background peer · {{ background.peerStatus || background.state }}</h3>
-        <p class="field-help">
-          {{ backgroundViewerCount }} connected sessions across {{ background.shares.length }} links
-          · location
-          {{ background.location.status }}
-          <span v-if="'observation' in background.location">
-            · last fix {{ elapsed(background.location.observation.capturedAt) }} ago</span
-          >
-        </p>
-        <ul v-if="background.shares.some((share) => share.viewers?.length)">
-          <template v-for="share in background.shares" :key="share.shareId">
-            <li v-for="viewer in share.viewers ?? []" :key="viewer.fingerprint">
-              {{ viewer.displayName || 'Connected device' }} · last location submitted
-              {{ viewer.lastSubmittedAt ? `${elapsed(viewer.lastSubmittedAt)} ago` : 'not yet' }}
-              · delivery
-              <template v-if="viewer.deliveryVerification === 'unsupported'"
-                >unverified (older peer)</template
-              >
-              <template v-else-if="viewer.lastConfirmedAt"
-                >confirmed {{ elapsed(viewer.lastConfirmedAt) }} ago</template
-              >
-              <template v-else>awaiting acknowledgement</template>
-            </li>
-          </template>
-        </ul>
-        <p v-if="pausedShareCount" class="field-help">
-          Network restriction:
-          {{
-            background.pauseReason === 'metered'
-              ? 'metered network'
-              : background.pauseReason === 'data-saver'
-                ? 'Data Saver'
-                : 'not yet reported'
-          }}
-          · {{ pausedShareCount }} of {{ background.shares.length }} links paused · updates resume
-          automatically.
-        </p>
-        <p v-if="background.sampling" class="field-help">
-          Battery sampling: {{ background.sampling === 'saver' ? 'battery saver' : 'balanced' }}.
-        </p>
-        <p v-if="background.diagnostics" class="field-help">
-          Peers: Direct {{ backgroundCounts?.direct }} · Via relay
-          {{ backgroundCounts?.viaRelay }} · Both {{ backgroundCounts?.both }}
-        </p>
-        <p v-if="!background.diagnostics" class="field-help">
-          Detailed native connections are unavailable in this build.
-        </p>
-        <p v-else-if="background.diagnostics.connections.length === 0" class="field-help">
-          No active background-peer connections.
-        </p>
-        <ul v-else>
-          <li v-for="(connection, index) in background.diagnostics.connections" :key="index">
-            {{ connection.role }} · {{ connection.transport }} · {{ connection.direction }} ·
-            {{ connection.status }}
-            <span v-if="connection.connectedAt">
-              · connected {{ elapsed(connection.connectedAt) }} ago</span
-            >
-            <span v-if="revealed" class="sensitive"
-              >Peer ID: {{ connection.peerId }} · Address: {{ connection.remoteAddress }}</span
-            >
-          </li>
-        </ul>
-        <p v-if="background.diagnostics?.sessionEvents?.length" class="field-help">
-          Recent background sessions:
-          {{
-            background.diagnostics.sessionEvents
-              .slice(-5)
-              .map((event) => `${event.event} (${event.activeSessions} active)`)
-              .join(' · ')
-          }}
-        </p>
-      </template>
-    </section>
-  </div>
+    </template>
+  </SheetShell>
 </template>
 
 <script setup lang="ts">
@@ -139,7 +135,8 @@ import type { AndroidBackgroundStatus } from '../android/backgroundSharing.ts'
 import type { BrowserLocationState } from '../location/browser.ts'
 import type { NetworkDiagnostics } from '../sharing/sharingRuntime.ts'
 import { countPeerPaths } from '../sharing/networkPeerCounts.ts'
-import CloseIcon from './icons/CloseIcon.vue'
+import { connectionStateLabel } from '../sharing/sharePresentation.ts'
+import SheetShell from './SheetShell.vue'
 
 const props = defineProps<{
   foreground: NetworkDiagnostics

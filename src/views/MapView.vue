@@ -42,16 +42,7 @@
           aria-label="What is Constellation?"
           @click="openIntroduction"
         >
-          <svg class="top-bar__intro-icon" viewBox="0 0 24 24" aria-hidden="true">
-            <circle cx="12" cy="12" r="9.1" fill="none" stroke="currentColor" stroke-width="1.7" />
-            <path
-              d="M12 10.7v5.6"
-              stroke="currentColor"
-              stroke-width="1.9"
-              stroke-linecap="round"
-            />
-            <circle cx="12" cy="7.5" r="1.1" fill="currentColor" />
-          </svg>
+          <Info class="top-bar__intro-icon" aria-hidden="true" />
         </button>
       </div>
       <button
@@ -122,7 +113,9 @@
             browser or operating system can enforce a lower quota.
           </p>
           <p class="field-help">{{ mapCacheLabel }}</p>
-          <button type="button" @click="clearMapCache">Clear map cache</button>
+          <button type="button" class="destructive-action" @click="clearMapCache">
+            Clear map cache
+          </button>
         </details>
         <details class="map-decluttering-settings">
           <summary>Map decluttering</summary>
@@ -175,7 +168,7 @@
         </details>
         <p v-if="mapSettingsWarning" class="field-help" role="alert">{{ mapSettingsWarning }}</p>
         <button type="button" @click="openSettings">Settings</button>
-        <button type="button" @click="openAbout">Privacy and licenses</button>
+        <button type="button" @click="openAbout">Privacy and licences</button>
         <button type="button" @click="shareLogs">Share logs as file</button>
         <button v-if="!isAndroid" type="button" @click="copyLogs">Copy logs</button>
         <button type="button" @click="openBrowserDiagnostics">Diagnostics</button>
@@ -212,56 +205,43 @@
       @enable-permissions="backgroundLocationDisclosureOpen = true"
       @open-system-settings="openAndroidSystemSettings"
     />
-    <div
+    <SheetShell
       v-if="backgroundLocationDisclosureOpen"
-      class="sheet-backdrop"
-      @keydown.esc.stop="backgroundLocationDisclosureOpen = false"
+      title="Background location sharing"
+      title-id="background-location-disclosure-title"
+      @close="backgroundLocationDisclosureOpen = false"
     >
-      <section
-        ref="backgroundLocationDisclosureDialog"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="background-location-disclosure-title"
-        class="share-sheet"
-        tabindex="-1"
-        @keydown.tab="
-          backgroundLocationDisclosureDialog &&
-            trapDialogFocus($event, backgroundLocationDisclosureDialog)
-        "
-      >
-        <h2 id="background-location-disclosure-title">Background location sharing</h2>
-        <p>
-          Constellation collects location data to enable sharing your location with people you
-          authorize <strong>even when the app is closed or not in use</strong>.
-        </p>
-        <p>
-          Your location is obtained on this device and sent over encrypted peer-to-peer connections
-          only while a share you create is active. A relay may forward encrypted messages, but
-          Xyntopia does not centrally store your location history. You can pause or revoke sharing
-          at any time; Android may also restrict background access.
-        </p>
-        <p>
-          <a
-            href="https://constellation.taskyon.space/privacy/"
-            target="_blank"
-            rel="noopener noreferrer"
-            >Privacy policy</a
-          >
-        </p>
-        <div class="dialog-actions">
-          <button
-            type="button"
-            class="secondary-action"
-            @click="backgroundLocationDisclosureOpen = false"
-          >
-            Not now
-          </button>
-          <button type="button" class="primary-action" @click="confirmBackgroundLocationDisclosure">
-            Continue to Android permissions
-          </button>
-        </div>
-      </section>
-    </div>
+      <p>
+        Constellation collects location data to enable sharing your location with people you
+        authorize <strong>even when the app is closed or not in use</strong>.
+      </p>
+      <p>
+        Your location is obtained on this device and sent over encrypted peer-to-peer connections
+        only while a share you create is active. A relay may forward encrypted messages, but
+        Xyntopia does not centrally store your location history. You can pause or revoke sharing at
+        any time; Android may also restrict background access.
+      </p>
+      <p>
+        <a
+          href="https://constellation.taskyon.space/privacy/"
+          target="_blank"
+          rel="noopener noreferrer"
+          >Privacy policy</a
+        >
+      </p>
+      <div class="dialog-actions">
+        <button
+          type="button"
+          class="secondary-action"
+          @click="backgroundLocationDisclosureOpen = false"
+        >
+          Not now
+        </button>
+        <button type="button" class="primary-action" @click="confirmBackgroundLocationDisclosure">
+          Continue to Android permissions
+        </button>
+      </div>
+    </SheetShell>
     <AboutSheet v-if="aboutOpen" @close="aboutOpen = false" />
     <DiagnosticsSheet
       v-if="browserDiagnosticsOpen"
@@ -588,15 +568,8 @@
         pendingShareBack.phase === 'creating' ? 'Preparing return share…' : 'Waiting for acceptance'
       }}</strong>
       <p>
-        Sharing
-        {{
-          pendingShareBack.precision === 'exact'
-            ? 'exact'
-            : pendingShareBack.precision === 'very-coarse'
-              ? 'city-level'
-              : 'neighbourhood-level'
-        }}
-        location with {{ pendingShareBack.peerName }}
+        Sharing your location with {{ pendingShareBack.peerName }} at
+        {{ precisionLabel(pendingShareBack.precision) }} precision
         {{
           pendingShareBack.duration === 'until-revoked'
             ? 'until stopped'
@@ -659,7 +632,7 @@
       <button class="dock-peers" type="button" @click="openPeerList">
         <Share2 aria-hidden="true" />
         {{ sharingPaused && activeShares.length ? 'Paused' : 'Sharing' }}
-        {{ activeShares.length }} · Seeing {{ activeFollowing.length }}
+        {{ activeShares.length }} · Following {{ activeFollowing.length }}
       </button>
     </footer>
 
@@ -701,46 +674,36 @@
       @regenerate-name="regenerateShareName"
     />
 
-    <div v-if="followInputOpen" class="sheet-backdrop" @click.self="followInputOpen = false">
-      <section class="share-sheet" role="dialog" aria-modal="true" aria-labelledby="follow-title">
-        <header class="sheet-header">
-          <div>
-            <p class="eyebrow">Private link</p>
-            <h2 id="follow-title">Follow a location</h2>
-          </div>
-          <button
-            class="icon-button"
-            type="button"
-            aria-label="Close"
-            @click="followInputOpen = false"
-          >
-            <CloseIcon />
-          </button>
-        </header>
-        <div class="follow-link-actions">
-          <button
-            class="primary-action"
-            type="button"
-            :disabled="pastingLink"
-            @click="pasteLocationLink"
-          >
-            <ClipboardPaste aria-hidden="true" />
-            {{ pastingLink ? 'Reading clipboard…' : 'Paste link' }}
-          </button>
-          <button
-            v-if="canScanQr"
-            class="secondary-action"
-            type="button"
-            @click="qrScannerOpen = true"
-          >
-            <QrCode aria-hidden="true" /> Scan QR code
-          </button>
-        </div>
-        <p v-if="followLinkError" class="field-help follow-link-error" role="alert">
-          {{ followLinkError }}
-        </p>
-      </section>
-    </div>
+    <SheetShell
+      v-if="followInputOpen"
+      title="Follow a location"
+      title-id="follow-title"
+      eyebrow="Private link"
+      @close="followInputOpen = false"
+    >
+      <div class="follow-link-actions">
+        <button
+          class="primary-action"
+          type="button"
+          :disabled="pastingLink"
+          @click="pasteLocationLink"
+        >
+          <ClipboardPaste aria-hidden="true" />
+          {{ pastingLink ? 'Reading clipboard…' : 'Paste link' }}
+        </button>
+        <button
+          v-if="canScanQr"
+          class="secondary-action"
+          type="button"
+          @click="qrScannerOpen = true"
+        >
+          <QrCode aria-hidden="true" /> Scan QR code
+        </button>
+      </div>
+      <p v-if="followLinkError" class="field-help follow-link-error" role="alert">
+        {{ followLinkError }}
+      </p>
+    </SheetShell>
     <QrScannerSheet v-if="qrScannerOpen" @close="qrScannerOpen = false" @scan="acceptScannedLink" />
 
     <PeerListSheet
@@ -810,7 +773,11 @@
       @close="closeShareReady"
     />
 
-    <p v-if="statusNoticeVisible && statusMessage" class="toast" role="status">
+    <p
+      v-if="statusNoticeVisible && statusMessage"
+      class="toast"
+      :role="localError ? 'alert' : 'status'"
+    >
       {{ statusMessage }}
     </p>
   </main>
@@ -820,6 +787,7 @@
 import { protectActivePeerHistory } from '../sharing/peerHistory.ts'
 import type { DeviceComparison } from '../sharing/deviceComparison.ts'
 import {
+  LucideInfo as Info,
   LucideLocateFixed as LocateFixed,
   LucideMenu as Menu,
   LucideClipboardPaste as ClipboardPaste,
@@ -839,8 +807,7 @@ import type {
   AndroidSystemSettingsTarget,
 } from '../android/backgroundSharing.ts'
 import type { PmtilesCacheStats } from '../map/pmtiles.ts'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { trapDialogFocus } from '../components/dialogFocus.ts'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import {
   createAndroidBackgroundSharing,
@@ -851,8 +818,8 @@ import QrScannerSheet from '../components/QrScannerSheet.vue'
 import NetworkDiagnosticsSheet from '../components/NetworkDiagnosticsSheet.vue'
 import DiagnosticsSheet from '../components/DiagnosticsSheet.vue'
 import SharingDiagnosticsSheet from '../components/SharingDiagnosticsSheet.vue'
-import CloseIcon from '../components/icons/CloseIcon.vue'
 import AboutSheet from '../components/AboutSheet.vue'
+import SheetShell from '../components/SheetShell.vue'
 import AppDownloadLinks from '../components/AppDownloadLinks.vue'
 import PeerListSheet from '../components/PeerListSheet.vue'
 import DeviceComparisonSheet from '../components/DeviceComparisonSheet.vue'
@@ -906,8 +873,10 @@ import {
 import { advertisedPeerName } from '../sharing/peerNames.ts'
 import { suggestedPeerName } from '../identity/peerName.ts'
 import {
+  connectionStateLabel,
   hasNewShareRecipient,
   mergeShareSummaries,
+  precisionLabel,
   type ShareContactState,
 } from '../sharing/sharePresentation.ts'
 import { bytesToBase64Url } from '../sharing/encoding.ts'
@@ -1111,8 +1080,16 @@ watch(
   { deep: true },
 )
 const introSeenKey = 'constellation.privacy-intro-seen'
-const actionsExpanded = ref(false)
-const introOpen = ref(window.localStorage.getItem(introSeenKey) !== '1')
+// Storage can be blocked (private modes, embedded browsers); the intro then shows each visit.
+const introOpen = ref(
+  (() => {
+    try {
+      return window.localStorage.getItem(introSeenKey) !== '1'
+    } catch {
+      return true
+    }
+  })(),
+)
 const menuOpen = ref(false)
 watch(menuOpen, (open) => {
   if (open) void refreshMapCacheStats()
@@ -1327,7 +1304,7 @@ const setFollowColor = async (shareId: string, color: string): Promise<void> => 
     await requireActivityFollowing()
     runtime.setFollowColor(shareId, color)
   } catch (error) {
-    localError.value = error instanceof Error ? error.message : 'Could not update the peer color.'
+    localError.value = error instanceof Error ? error.message : 'Could not update the peer colour.'
   }
 }
 const openAndroidSystemSettings = async (target: AndroidSystemSettingsTarget): Promise<void> => {
@@ -1429,13 +1406,6 @@ const saveSharingBehavior = async (behavior: SharingBehavior): Promise<void> => 
   }
 }
 const backgroundLocationDisclosureOpen = ref(false)
-const backgroundLocationDisclosureDialog = ref<HTMLElement>()
-watch(backgroundLocationDisclosureOpen, async (open) => {
-  if (open) {
-    await nextTick()
-    backgroundLocationDisclosureDialog.value?.focus()
-  }
-})
 const confirmBackgroundLocationDisclosure = async (): Promise<void> => {
   backgroundLocationDisclosureOpen.value = false
   await enableSharingPermissions()
@@ -2207,7 +2177,7 @@ const recenterLabel = computed(() => {
   }[status]
   return ownAreaHidden.value
     ? `${freshness}. Your location area is hidden at this zoom; show your area`
-    : `Center on my location. ${freshness}`
+    : `Centre on my location. ${freshness}`
 })
 const receivedLocations = computed(() =>
   receiverOwner.value === 'service' && receiverSnapshot.value
@@ -2221,7 +2191,7 @@ const locations = computed(() => {
       ? [locationObservationToMapLocation(own.observation, own.status)]
       : []
   return [
-    ...ownLocations.map((location) => ({ ...location, isOwn: true, color: '#2563eb' })),
+    ...ownLocations.map((location) => ({ ...location, isOwn: true })),
     ...receivedLocations.value
       .filter((entry) =>
         activeFollowing.value.some(
@@ -2262,15 +2232,7 @@ const effectivePeerStatus = computed(() => {
   if (backgroundStatus.value?.state === 'error') return 'error'
   return runtimeState.value.peerStatus
 })
-const connectionLabel = computed(
-  () =>
-    ({
-      offline: 'P2P idle',
-      connecting: 'Connecting',
-      online: 'P2P online',
-      error: 'Connection error',
-    })[effectivePeerStatus.value],
-)
+const connectionLabel = computed(() => connectionStateLabel(effectivePeerStatus.value))
 const deviceLocationOff = computed(
   () => isAndroid && sharingSetup.value?.permissions.servicesEnabled === false,
 )
@@ -2285,10 +2247,6 @@ const ownLocationLabel = computed(() => {
   return 'Your location off'
 })
 
-const collapseActions = (): void => {
-  actionsExpanded.value = false
-  window.localStorage.setItem('constellation.actions-expanded', '0')
-}
 const policyPauseMessage = computed(() => {
   const status = backgroundStatus.value
   if (!status) return ''
@@ -2305,9 +2263,12 @@ const policyPauseMessage = computed(() => {
   }
   return `${paused} of ${status.shares.length} links paused on ${reasonText}; other links keep updating.`
 })
+// Progress notices stay separate from localError so only errors are announced as alerts.
+const locationWaitNotice = ref('')
 const statusMessage = computed(
   () =>
     localError.value ||
+    locationWaitNotice.value ||
     copyNotice.value ||
     policyPauseMessage.value ||
     backgroundStatus.value?.message ||
@@ -2411,7 +2372,11 @@ const openDiagnostics = (): void => {
 }
 const dismissIntro = (): void => {
   introOpen.value = false
-  window.localStorage.setItem(introSeenKey, '1')
+  try {
+    window.localStorage.setItem(introSeenKey, '1')
+  } catch {
+    // Dismissal still applies for this session.
+  }
 }
 const openFollowInput = (): void => {
   followLinkError.value = ''
@@ -2484,7 +2449,7 @@ let initiallyCentered = false
 watch(
   [ownObservation, () => runtimeState.value.privateStateReady],
   ([observation, ready]) => {
-    if (observation && localError.value === 'Waiting for your location…') localError.value = ''
+    if (observation) locationWaitNotice.value = ''
     if (!ready || !locationMap.value || initiallyCentered) return
     if (runtimeState.value.mapCamera) {
       initiallyCentered = true
@@ -2505,7 +2470,7 @@ const centerOnOwnLocation = (): void => {
     } else {
       locationSource.start()
     }
-    localError.value = 'Waiting for your location…'
+    locationWaitNotice.value = 'Waiting for your location…'
     return
   }
   locationMap.value?.centerOn(locationObservationToMapLocation(ownObservation.value))
@@ -2748,7 +2713,6 @@ const completeShareCreation = (context: ShareCreationContext): void => {
   shareSheetOpen.value = false
   if (returnTarget.value === context.shareBackTarget) returnTarget.value = undefined
   shareDraft.value = createShareDraft(freshShareNickname())
-  collapseActions()
   sessionLog.record({ level: 'info', event: 'sharing.share.create.succeeded' })
 }
 
@@ -2851,7 +2815,6 @@ const acceptInvitation = async (): Promise<void> => {
     const previous = runtimeState.value.following.find((entry) => entry.shareId === shareId)
     pendingMapFocusId.value = shareId
     if (!previous) await runtime.acceptShare(url, { saved: false })
-    collapseActions()
     if (invitationOpeningId === openingId && invitationUrl.value === url) {
       invitationUrl.value = undefined
       window.history.replaceState({}, '', window.location.pathname + window.location.search)

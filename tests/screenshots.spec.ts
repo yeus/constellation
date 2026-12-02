@@ -21,7 +21,7 @@ const capture = async (page: Page, name: string): Promise<void> => {
   })
 }
 
-test('capture welcome, sharing choices, and two fictional followed locations', async ({
+test('capture welcome, sharing choices, and two fictional followed locations, with a desktop sharing view', async ({
   browser,
   page,
   baseURL,
@@ -36,6 +36,10 @@ test('capture welcome, sharing choices, and two fictional followed locations', a
   await openShareCreator(page)
   await expect(page.getByRole('button', { name: 'Create location link' })).toBeVisible()
   await capture(page, 'share')
+  // The Flatpak listing uses the same sharing choices at a desktop window size.
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await capture(page, 'desktop')
+  await page.setViewportSize({ width: 430, height: 860 })
 
   await withTwoSources(
     browser,
@@ -48,7 +52,7 @@ test('capture welcome, sharing choices, and two fictional followed locations', a
       reducedMotion: 'reduce',
     },
     async ({ viewer }) => {
-      const following = await openPeerFilter(viewer, 'Viewing')
+      const following = await openPeerFilter(viewer, 'Following')
       const peers = following.locator('details.peer-list__item')
       await expect(peers).toHaveCount(2)
       for (const peer of await peers.all()) await peer.locator('.peer-list__summary').click()

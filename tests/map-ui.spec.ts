@@ -157,7 +157,7 @@ test('keeps the wordmark high at the right above the menu and recenter row', asy
   await page.goto('/')
   const title = await page.getByText('Constellation', { exact: true }).boundingBox()
   const menu = await page.getByRole('button', { name: 'Open menu' }).boundingBox()
-  const recenter = await page.getByRole('button', { name: 'Center on my location' }).boundingBox()
+  const recenter = await page.getByRole('button', { name: 'Centre on my location' }).boundingBox()
   if (!title || !menu || !recenter) throw new Error('Expected the complete top row.')
   expect(title.x + title.width).toBeGreaterThan(400)
   expect(title.y + title.height).toBeLessThanOrEqual(menu.y)
@@ -185,7 +185,7 @@ test('frames the first acquired accuracy area without following later updates', 
   })
   await page.goto('/')
   await page.waitForFunction(() => 'deliverPosition' in window)
-  await page.getByRole('button', { name: 'Center on my location' }).click()
+  await page.getByRole('button', { name: 'Centre on my location' }).click()
   await expect(page.getByRole('status').last()).toContainText('Waiting for your location')
 
   await page.evaluate(async () => {
@@ -252,7 +252,7 @@ test('frames the first acquired accuracy area without following later updates', 
       },
     } as GeolocationPosition)
   })
-  await expect(page.getByRole('button', { name: 'Center on my location' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Centre on my location' })).toBeVisible()
   expect(
     await page.evaluate(
       () => (window as typeof window & { cameraCalls: unknown[] }).cameraCalls.length,
@@ -372,7 +372,7 @@ test('centers the close icon inside sheet close buttons', async ({ page }) => {
   await page.setViewportSize({ width: 430, height: 860 })
   await page.goto('/')
   await page.getByRole('button', { name: 'Open menu' }).click()
-  await page.getByRole('button', { name: 'Privacy and licenses' }).click()
+  await page.getByRole('button', { name: 'Privacy and licences' }).click()
 
   const button = page.getByRole('dialog', { name: 'Constellation' }).getByRole('button', {
     name: 'Close',
@@ -392,7 +392,7 @@ test('centers the close icon inside sheet close buttons', async ({ page }) => {
 test('uses centered SVG icons for icon buttons', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('button', { name: 'Open menu' }).click()
-  await page.getByRole('button', { name: 'Privacy and licenses' }).click()
+  await page.getByRole('button', { name: 'Privacy and licences' }).click()
   const buttons = page.locator('.top-bar button, .dock-add, .icon-button')
   const count = await buttons.count()
   expect(count).toBeGreaterThanOrEqual(2)
@@ -963,4 +963,106 @@ test('keeps the online map usable when cache storage is unavailable', async ({ p
   await page.locator('.map-cache-settings summary').click()
   await expect(page.locator('.map-cache-settings')).toContainText('0.0 MB')
   await expect(page.locator('.map-cache-settings')).not.toContainText('opfs')
+})
+
+test('shows status notes above an open sheet without intercepting its clicks', async ({ page }) => {
+  await page.goto('/#share=invalid')
+  const notice = page.locator('.toast')
+  await expect(notice).toBeVisible()
+  await page.getByRole('button', { name: 'Open menu' }).click()
+  await page.getByRole('button', { name: 'Privacy and licences' }).click()
+  await expect(page.getByRole('dialog', { name: 'Constellation' })).toBeVisible()
+  await expect(notice).toBeVisible()
+
+  const layering = await notice.evaluate((toast) => {
+    const backdrop = document.querySelector('.sheet-backdrop')
+    const bounds = toast.getBoundingClientRect()
+    const hit = document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2)
+    return {
+      toast: Number(getComputedStyle(toast).zIndex),
+      backdrop: Number(backdrop ? getComputedStyle(backdrop).zIndex : Number.NaN),
+      pointerEvents: getComputedStyle(toast).pointerEvents,
+      passesThrough: Boolean(hit && backdrop?.contains(hit)),
+    }
+  })
+  expect(layering.toast).toBeGreaterThan(layering.backdrop)
+  expect(layering.pointerEvents).toBe('none')
+  expect(layering.passesThrough).toBe(true)
+})
+
+test('stacks precision cards at 320 px and keeps three columns on phone widths', async ({
+  page,
+}) => {
+  const precisionColumns = async () =>
+    page
+      .getByRole('dialog', { name: 'Share your location' })
+      .locator('fieldset')
+      .first()
+      .locator('.choice-grid--three > *')
+      .evaluateAll(
+        (cards) => new Set(cards.map((card) => Math.round(card.getBoundingClientRect().x))).size,
+      )
+
+  await page.setViewportSize({ width: 320, height: 720 })
+  await page.goto('/')
+  await openShareCreator(page)
+  await expect.poll(precisionColumns).toBe(1)
+
+  for (const width of [393, 500]) {
+    await page.setViewportSize({ width, height: 720 })
+    await expect.poll(precisionColumns).toBe(3)
+  }
+})
+
+test('lets content reach display cutouts so safe-area insets apply', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.locator('meta[name="viewport"]')).toHaveAttribute(
+    'content',
+    /viewport-fit=cover/,
+  )
+})
+
+test('gives compact controls at least a 40 px touch target', async ({ page }) => {
+  await page.setViewportSize({ width: 430, height: 860 })
+  await page.goto('/')
+
+  const reachesTarget = (locator: ReturnType<typeof page.locator>) =>
+    locator.evaluate((element) => {
+      const bounds = element.getBoundingClientRect()
+      const centerX = bounds.x + bounds.width / 2
+      const centerY = bounds.y + bounds.height / 2
+      return [
+        [centerX - 19, centerY],
+        [centerX + 19, centerY],
+        [centerX, centerY - 19],
+        [centerX, centerY + 19],
+      ].every(([x, y]) => {
+        const hit = document.elementFromPoint(x!, y!)
+        return hit === element || element.contains(hit)
+      })
+    })
+
+  const introduction = page.getByRole('region', { name: 'Constellation introduction' })
+  if (await introduction.isVisible()) {
+    for (const link of await introduction.locator('.intro-note__links :is(button, a)').all()) {
+      expect((await link.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(40)
+    }
+    await introduction.getByRole('button', { name: 'Got it' }).click()
+  }
+  // The Pages-only intro button shares the ::after target pattern; this build does not render it.
+
+  await page.getByRole('button', { name: 'Open menu' }).click()
+  await page.locator('.map-cache-settings > summary').click()
+  // Measure after the menu's open animation has settled.
+  for (const button of await page.locator('.map-cache-settings__sizes button').all()) {
+    await expect
+      .poll(async () => (await button.boundingBox())?.height ?? 0)
+      .toBeGreaterThanOrEqual(40)
+  }
+  await page.getByRole('button', { name: 'Close menu' }).click()
+
+  await openShareCreator(page)
+  for (const name of ['Explain shared nicknames', 'Explain precision choices']) {
+    expect(await reachesTarget(page.getByRole('button', { name }))).toBe(true)
+  }
 })

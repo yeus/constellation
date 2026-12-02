@@ -16,7 +16,7 @@ test('privacy copy states approximation, revocation and network limits', () => {
   assert.match(about, /revocation.*future.*access/i)
   assert.match(about, /cannot erase/i)
   assert.match(about, /captive portal/i)
-  assert.match(about, /blocks every available\s+outbound transport/i)
+  assert.match(about, /blocks every available\s+outbound\s+transport/i)
 })
 
 test('background sharing explains metered and power-policy limits', () => {
@@ -37,7 +37,7 @@ test('active and followed location surfaces expose explicit status controls', ()
   assert.match(peers, /precision/i)
   assert.match(peers, /expiresAt/)
   assert.match(peers, /Revoke link/)
-  assert.match(peers, /statusLabel\(follow\.status\)/)
+  assert.match(peers, /followStatusLabel\(follow\.status\)/)
 })
 
 test('0.1 includes field fixes, uniform markers and executable sharing diagnostics', () => {

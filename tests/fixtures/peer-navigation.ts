@@ -14,7 +14,7 @@ export const openPeerList = async (page: Page) => {
 
 export const openPeerFilter = async (
   page: Page,
-  filter: 'All' | 'Sharing' | 'Viewing' | 'Both',
+  filter: 'All' | 'Sharing' | 'Following' | 'Both',
 ) => {
   const peerList = await openPeerList(page)
   await openPeerFilterMenu(page)

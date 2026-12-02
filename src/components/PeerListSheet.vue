@@ -1,25 +1,25 @@
 <template>
-  <div class="sheet-backdrop" @click.self="emit('close')">
-    <section
-      v-show="!pendingAdoption && !traceShareId"
-      class="share-sheet peer-list"
-      role="dialog"
-      aria-modal="true"
-      :aria-label="dialogName"
-      @scroll.passive="positionFilterOptions"
+  <!-- One root keeps v-show and fallthrough attributes working for nested dialogs. -->
+  <div class="sheet-layer">
+    <SheetShell
+      title="Peers"
+      title-id="peer-list-title"
+      sheet-class="peer-list"
+      header-class="peer-list__header"
+      close-label="Close"
+      :visible="!pendingAdoption && !traceShareId"
+      @scroll="positionFilterOptions"
+      @close="emit('close')"
     >
-      <header class="sheet-header peer-list__header">
-        <h2>Peers</h2>
+      <template #actions>
         <details
           ref="filterMenu"
           class="peer-list__filter-menu"
           @toggle="positionFilterOptions"
           @keydown.esc.prevent="closeFilterMenu"
         >
-          <summary role="button" aria-label="Filter peers" :title="`Filter: ${filter}`">
-            <FilterIcon aria-hidden="true" /><span>{{
-              filters.find((option) => option.value === filter)?.label
-            }}</span>
+          <summary role="button" aria-label="Filter peers" :title="`Filter: ${filterLabel}`">
+            <FilterIcon aria-hidden="true" /><span>{{ filterLabel }}</span>
           </summary>
           <div ref="filterOptions" class="peer-list__filter-options" :style="filterOptionsStyle">
             <strong>Show peers</strong>
@@ -46,6 +46,7 @@
             </label>
             <button
               type="button"
+              class="destructive-action"
               :disabled="clearOldBusy || !hasClearableHistory"
               @click="requestClearOld"
             >
@@ -54,10 +55,7 @@
             <small>Clear inactive history. Pending notices stay protected.</small>
           </div>
         </details>
-        <button class="icon-button" type="button" aria-label="Close" @click="emit('close')">
-          <CloseIcon />
-        </button>
-      </header>
+      </template>
       <div class="peer-list__create-actions">
         <button class="peer-list__share-action" type="button" @click="emit('shareLocation')">
           <ShareIcon aria-hidden="true" /> Share location
@@ -75,11 +73,18 @@
         <template v-if="revokeAllConfirming">
           <span class="peer-list__revoke-confirm" role="status">Revoke all links?</span>
           <button type="button" @click="revokeAllConfirming = false">Cancel</button>
-          <button type="button" :disabled="revokeAllBusy" @click="confirmRevokeAll">
+          <button
+            type="button"
+            class="destructive-action"
+            :disabled="revokeAllBusy"
+            @click="confirmRevokeAll"
+          >
             {{ revokeAllBusy ? 'Revoking…' : 'Revoke all' }}
           </button>
         </template>
-        <button v-else type="button" @click="revokeAllConfirming = true">Revoke all</button>
+        <button v-else type="button" class="destructive-action" @click="revokeAllConfirming = true">
+          Revoke all
+        </button>
       </div>
       <p v-if="totalConnectedViewers" class="field-help peer-list__count">
         {{ totalConnectedViewers }} connected across your active links
@@ -375,7 +380,7 @@
                       >Connection {{ connection.viewer.fingerprint }}</span
                     >
                     <button
-                      class="peer-text-action"
+                      class="peer-text-action destructive-action"
                       type="button"
                       :aria-label="`Block device ${connection.viewer.localName || `Connection ${connection.viewer.fingerprint}`}`"
                       @click="
@@ -390,7 +395,11 @@
                   <button type="button" @click="emit('show', connection.share)">
                     Show link / QR
                   </button>
-                  <button type="button" @click="emit('revoke', connection.share.shareId)">
+                  <button
+                    type="button"
+                    class="destructive-action"
+                    @click="emit('revoke', connection.share.shareId)"
+                  >
                     Revoke link
                   </button>
                 </div>
@@ -469,7 +478,8 @@
                   {{ follow.linkName || 'Not shared (older link)' }}</span
                 >
                 <span
-                  >{{ statusLabel(follow.status) }} · {{ follow.saved ? 'Saved' : 'Preview' }}</span
+                  >{{ followStatusLabel(follow.status) }} ·
+                  {{ follow.saved ? 'Saved' : 'Preview' }}</span
                 >
                 <span>
                   Last location:
@@ -499,7 +509,7 @@
                 >
                 <small v-if="traceError" class="field-help" role="alert">{{ traceError }}</small>
                 <small v-if="!follow.saved" class="field-help"
-                  >Save this subscription to enable local recording.</small
+                  >Add this peer to enable local recording.</small
                 >
                 <button
                   type="button"
@@ -592,8 +602,8 @@
               <div v-for="ended in peer.ended" :key="ended.key" class="peer-history-item">
                 <strong>{{ ended.name }}</strong>
                 <span
-                  >{{ ended.kind === 'sharing' ? 'Shared' : 'Viewed' }} ·
-                  {{ ended.reason === 'stopped' ? 'stopped locally' : ended.reason }} ·
+                  >{{ ended.kind === 'sharing' ? 'Shared' : 'Followed' }} ·
+                  {{ endedReasonLabel(ended.reason) }} ·
                   {{ new Date(ended.endedAt).toLocaleString() }}</span
                 >
               </div>
@@ -601,7 +611,7 @@
           </details>
           <button
             v-if="hasPeerRevokeTargets(peer)"
-            class="peer-list__revoke-peer"
+            class="peer-list__revoke-peer destructive-action"
             type="button"
             :disabled="revokePeerBusy"
             :aria-label="`Revoke peer ${peer.name}`"
@@ -612,26 +622,15 @@
           </button>
         </div>
       </details>
-    </section>
-    <section
+    </SheetShell>
+    <SheetShell
       v-if="pendingAdoption"
-      class="share-sheet"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Adopt advertised name"
-      @keydown.esc="pendingAdoption = undefined"
+      :title="`Use ${pendingAdoption.name}?`"
+      title-id="adopt-name-title"
+      close-label="Close name confirmation"
+      nested
+      @close="pendingAdoption = undefined"
     >
-      <header class="sheet-header">
-        <h2>Use {{ pendingAdoption.name }}?</h2>
-        <button
-          type="button"
-          class="icon-button"
-          aria-label="Close name confirmation"
-          @click="pendingAdoption = undefined"
-        >
-          <CloseIcon />
-        </button>
-      </header>
       <p>
         This peer advertises this name. Adopting it changes your local display name and initials.
       </p>
@@ -639,30 +638,18 @@
       <button type="button" class="secondary-action" @click="pendingAdoption = undefined">
         Keep current name
       </button>
-    </section>
-    <section
+    </SheetShell>
+    <SheetShell
       v-if="traceShareId && selectedTraceFollow"
-      class="share-sheet peer-trace-dialog"
-      role="dialog"
-      aria-modal="true"
-      :aria-label="`Received messages from ${selectedTraceFollow.displayName || selectedTraceFollow.localName}`"
-      @keydown.esc.stop.prevent="closeTraceDialog"
+      :title="`Received messages from ${selectedTraceFollow.displayName || selectedTraceFollow.localName}`"
+      title-id="peer-trace-title"
+      sheet-class="peer-trace-dialog"
+      close-label="Close received messages"
+      nested
+      @close="closeTraceDialog"
     >
-      <header class="sheet-header">
-        <h2>Received messages</h2>
-        <button
-          ref="traceCloseButton"
-          type="button"
-          class="icon-button"
-          aria-label="Close received messages"
-          @click="closeTraceDialog"
-        >
-          <CloseIcon />
-        </button>
-      </header>
       <p class="field-help">
-        {{ selectedTraceFollow.displayName || selectedTraceFollow.localName }} · Local history,
-        newest messages last. Maximum 288 events over 24 hours.
+        Local history, newest messages last. Maximum 288 events over 24 hours.
       </p>
       <label class="peer-trace-optin">
         <input
@@ -681,7 +668,7 @@
       </label>
       <p v-if="traceError" class="field-help" role="alert">{{ traceError }}</p>
       <p v-if="!selectedTraceFollow.saved" class="field-help">
-        Save the subscription first. Temporary previews cannot store history.
+        Add this peer first. Temporary previews cannot store history.
       </p>
       <p v-else-if="selectedTraceFollow.receiverStatusPending" class="field-help" role="status">
         Checking the background receiver for saved history. An unavailable receiver is not evidence
@@ -722,18 +709,19 @@
           >
           <span v-if="event.type === 'location'" class="field-help"
             >Validated update #{{ event.sequence }} · source
-            {{ new Date(event.capturedAt).toLocaleString() }} · {{ event.precision }} · ±{{
+            {{ new Date(event.capturedAt).toLocaleString() }} ·
+            {{ event.precision === 'exact' ? 'Exact' : 'Approximate area' }} · ±{{
               Math.round(event.accuracyMeters)
             }}
             m · {{ event.latitude.toFixed(5) }}, {{ event.longitude.toFixed(5) }}</span
           >
-          <span v-else class="field-help">Reason: {{ event.reason }}</span>
+          <span v-else class="field-help">Ended: {{ endedReasonLabel(event.reason) }}</span>
         </li>
       </ol>
       <div class="peer-trace-dialog__actions">
         <button
           type="button"
-          class="peer-text-action"
+          class="peer-text-action destructive-action"
           :disabled="!selectedTraceFollow.trace?.length"
           @click="emit('traceClear', selectedTraceFollow.shareId)"
         >
@@ -741,7 +729,7 @@
         </button>
         <button type="button" class="secondary-action" @click="closeTraceDialog">Close</button>
       </div>
-    </section>
+    </SheetShell>
   </div>
 </template>
 
@@ -767,7 +755,7 @@ import {
 import type { MapLocation } from '../location/mapModel.ts'
 import { rankPeersByProximity } from '../location/peerRanking.ts'
 import type { DeviceComparison } from '../sharing/deviceComparison.ts'
-import CloseIcon from './icons/CloseIcon.vue'
+import SheetShell from './SheetShell.vue'
 import PeerAvatar from './PeerAvatar.vue'
 import PeerColorPicker from './PeerColorPicker.vue'
 import { advertisedPeerName, type PeerNamePreference } from '../sharing/peerNames.ts'
@@ -775,6 +763,11 @@ import { canClearPeerRecord, protectActivePeerHistory } from '../sharing/peerHis
 import type { StoppedViewerRecord } from '../sharing/privateStore.ts'
 import type { FollowSummary, ShareSummary } from '../sharing/sharingRuntime.ts'
 import { followActivitySummary } from '../sharing/followPresentation.ts'
+import {
+  endedReasonLabel,
+  followStatusLabel,
+  precisionLabel,
+} from '../sharing/sharePresentation.ts'
 
 type PeerFilter = 'all' | 'sharing' | 'viewing' | 'both' | 'group'
 type OldPeerRecord = {
@@ -791,7 +784,6 @@ type PeerEntry = {
   shares: PeerLink[]
   following: FollowSummary[]
   name: string
-  color: string
   waiting: boolean
   stopped: StoppedViewerRecord[]
   ended: {
@@ -799,7 +791,7 @@ type PeerEntry = {
     kind: 'sharing' | 'viewing'
     name: string
     endedAt: number
-    reason: string
+    reason: OldPeerRecord['reason']
   }[]
 }
 
@@ -865,13 +857,11 @@ const traceShareId = ref<string>()
 const selectedTraceFollow = computed(() =>
   props.following.find((entry) => entry.shareId === traceShareId.value),
 )
-const traceCloseButton = ref<HTMLButtonElement>()
 let traceTrigger: HTMLElement | null = null
 const openTraceDialog = (shareId: string, event: MouseEvent): void => {
   traceTrigger = event.currentTarget as HTMLElement
   traceShareId.value = shareId
   emit('traceOpened', shareId)
-  void nextTick(() => traceCloseButton.value?.focus())
 }
 const closeTraceDialog = (): void => {
   traceShareId.value = undefined
@@ -880,17 +870,13 @@ const closeTraceDialog = (): void => {
 const filters: readonly { value: PeerFilter; label: string }[] = [
   { value: 'all', label: 'All' },
   { value: 'sharing', label: 'Sharing' },
-  { value: 'viewing', label: 'Viewing' },
+  { value: 'viewing', label: 'Following' },
   { value: 'both', label: 'Both' },
 ]
-const dialogName = computed(() =>
-  props.filter === 'sharing'
-    ? 'Active shares'
-    : props.filter === 'viewing'
-      ? 'Following'
-      : props.filter === 'group'
-        ? 'Selected group'
-        : 'Peers',
+const filterLabel = computed(() =>
+  props.filter === 'group'
+    ? 'Selected group'
+    : filters.find((option) => option.value === props.filter)?.label,
 )
 const filterMenu = ref<HTMLDetailsElement>()
 const revokeAllConfirming = ref(false)
@@ -978,7 +964,6 @@ const getPeerEntry = (entries: Map<string, PeerEntry>, key: string, peerId?: str
     shares: [],
     following: [],
     name: 'Unknown peer',
-    color: '#438ec9',
     waiting: false,
     stopped: [],
     ended: [],
@@ -1124,7 +1109,6 @@ const decoratePeerEntry = (
     entry.shares.length > 0 &&
     entry.shares.every(({ viewer }) => !viewer) &&
     !entry.following.length
-  entry.color = entry.following[0]?.color ?? '#438ec9'
   return entry
 }
 
@@ -1224,8 +1208,9 @@ const hasPeerRevokeTargets = (peer: PeerEntry): boolean => {
 const peerStatus = (peer: PeerEntry): string => {
   if (peer.waiting) return 'Waiting'
   const follow = primaryIncomingFollow(peer)
-  if (follow) return follow.receiverStatusPending ? 'Checking receiver' : statusLabel(follow.status)
-  if (peer.shares.some(({ viewer }) => viewer)) return 'Connected (outgoing)'
+  if (follow)
+    return follow.receiverStatusPending ? 'Checking receiver' : followStatusLabel(follow.status)
+  if (peer.shares.some(({ viewer }) => viewer)) return 'Viewer connected'
   return 'Ended'
 }
 const hasOutgoingGrant = (peer: PeerEntry): boolean =>
@@ -1272,13 +1257,12 @@ const peerContext = (peer: PeerEntry): string => {
   if (!sharing && !viewing)
     return peer.stopped.length || peer.ended.some(({ kind }) => kind === 'sharing')
       ? 'Previously shared'
-      : 'Previously viewed'
-  if (sharing && viewing) return names ? `Sharing and viewing as ${names}` : 'Sharing and viewing'
+      : 'Previously followed'
+  if (sharing && viewing)
+    return names ? `Sharing and following as ${names}` : 'Sharing and following'
   if (sharing) return names ? `Sharing as ${names}` : 'Sharing'
-  return 'Viewing'
+  return 'Following'
 }
-const precisionLabel = (precision: ShareSummary['precision']): string =>
-  precision === 'very-coarse' ? 'City' : precision === 'approximate' ? 'Neighbourhood' : 'Exact'
 const outgoingSummary = (peer: PeerEntry): string => {
   const pieces: string[] = []
   const precisions = [...new Set(peer.shares.map(({ share }) => precisionLabel(share.precision)))]
@@ -1382,17 +1366,6 @@ const saveFollowName = (shareId: string): void => {
   emit('name', shareId, nameDraft.value)
   editingFollow.value = undefined
 }
-const statusLabel = (status: FollowSummary['status']): string =>
-  ({
-    live: 'Live',
-    delayed: 'Delayed',
-    stale: 'Stale',
-    expired: 'Expired',
-    revoked: 'Revoked',
-    unavailable: 'Not connected',
-    'approval-pending': 'Waiting for sender approval',
-    denied: 'Access not approved',
-  })[status]
 const elapsed = (timestamp: number): string => {
   const minutes = Math.floor(Math.max(0, Date.now() - timestamp) / 60_000)
   if (minutes < 1) return 'less than a minute'
@@ -1451,13 +1424,13 @@ const remaining = (timestamp: number): string => {
 }
 .peer-list__create-actions .peer-list__share-action {
   background: var(--accent);
-  color: #182231;
+  color: var(--ink-on-accent);
   border-color: var(--accent);
 }
 .peer-list__create-actions .peer-list__add-action {
-  background: #2a3548;
-  color: #f6f8fc;
-  border-color: #58677f;
+  background: var(--inverse-background);
+  color: var(--inverse-text);
+  border-color: var(--inverse-border);
 }
 .peer-list__create-actions svg,
 .peer-list__filter-menu svg {
@@ -1480,7 +1453,7 @@ const remaining = (timestamp: number): string => {
   border: 1px solid var(--border);
   border-radius: 0.65rem;
   background: var(--control-fill);
-  color: var(--text);
+  color: var(--action-color, var(--text));
   font-weight: 650;
   font-size: 0.85rem;
   cursor: pointer;
@@ -1534,12 +1507,13 @@ const remaining = (timestamp: number): string => {
   border: 1px solid var(--border);
   border-radius: 0.5rem;
   background: var(--control-fill);
-  color: var(--text);
+  color: var(--action-color, var(--text));
   cursor: pointer;
 }
 .peer-list__filter-options button[aria-pressed='true'] {
   border-color: var(--accent);
-  color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--selected-text);
 }
 .peer-list__filter-options small {
   color: var(--muted);
@@ -1563,11 +1537,6 @@ const remaining = (timestamp: number): string => {
 .peer-list__direction-status {
   color: var(--muted);
   font-size: 0.78rem;
-}
-.peer-list__direction-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
 }
 .peer-list__local {
   display: flex;
@@ -1662,6 +1631,7 @@ const remaining = (timestamp: number): string => {
 .peer-list__nickname > span,
 .peer-list__nickname > input {
   flex: 1 1 7rem;
+  overflow-wrap: anywhere;
   min-width: 0;
   padding: 0.55rem;
   border: 1px solid var(--border);
@@ -1759,7 +1729,7 @@ const remaining = (timestamp: number): string => {
   border: 1px solid var(--border);
   border-radius: 0.65rem;
   background: var(--control-fill);
-  color: var(--text);
+  color: var(--action-color, var(--text));
   cursor: pointer;
   justify-self: start;
   margin-top: 0.5rem;
@@ -1787,20 +1757,13 @@ const remaining = (timestamp: number): string => {
   opacity: 0.45;
 }
 .peer-link-item__actions,
-.peer-viewer-details__edit {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.45rem;
-}
-
-.peer-link-item__actions button,
-.peer-viewer-details__edit button {
+.peer-link-item__actions button {
   min-height: 2.2rem;
   padding: 0 0.65rem;
   border: 1px solid var(--border);
   border-radius: 0.55rem;
   background: var(--control-fill);
-  color: var(--text);
+  color: var(--action-color, var(--text));
   cursor: pointer;
 }
 
@@ -1867,23 +1830,15 @@ const remaining = (timestamp: number): string => {
   opacity: 0.75;
 }
 
-.peer-viewer-details__edit input {
-  min-width: 0;
-  max-width: 10rem;
-  border: 1px solid var(--border);
-  border-radius: 0.4rem;
-  background: var(--control-fill);
-  color: var(--text);
-}
-
 .peer-text-action {
   display: inline-flex;
   align-items: center;
+  min-height: 2.5rem;
   gap: 0.3rem;
   width: fit-content;
   border: 0;
   background: transparent;
-  color: var(--muted);
+  color: var(--action-color, var(--muted));
   cursor: pointer;
 }
 

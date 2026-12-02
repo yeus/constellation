@@ -1,4 +1,42 @@
-import type { ShareSummary } from './sharingContracts.ts'
+import type { LocationPrecision } from '../shareDraft.ts'
+import type { FollowStatus, PeerStatus, ShareSummary } from './sharingContracts.ts'
+import type { FollowTraceEvent } from './followTrace.ts'
+
+// Display labels only: persisted keys, filter values and wire values keep their codes.
+export const precisionLabel = (precision: LocationPrecision): string =>
+  ({ exact: 'Exact', approximate: 'Neighbourhood', 'very-coarse': 'City' })[precision]
+
+export const endedReasonLabel = (
+  reason: 'stopped' | Extract<FollowTraceEvent, { type: 'closed' }>['reason'],
+): string =>
+  ({
+    stopped: 'Stopped on this device',
+    revoked: 'Revoked',
+    expired: 'Expired',
+    disconnected: 'Disconnected',
+    error: 'Connection error',
+    cancelled: 'Cancelled',
+  })[reason]
+
+export const followStatusLabel = (status: FollowStatus): string =>
+  ({
+    live: 'Live',
+    delayed: 'Delayed',
+    stale: 'Stale',
+    expired: 'Expired',
+    revoked: 'Revoked',
+    unavailable: 'Not connected',
+    'approval-pending': 'Waiting for sender approval',
+    denied: 'Access not approved',
+  })[status]
+
+export const connectionStateLabel = (status: PeerStatus): string =>
+  ({
+    offline: 'P2P idle',
+    connecting: 'Connecting',
+    online: 'P2P online',
+    error: 'Connection error',
+  })[status]
 
 // Android service presence is authoritative when a source share is handed over.
 export const mergeShareSummaries = (

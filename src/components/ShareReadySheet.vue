@@ -1,64 +1,59 @@
 <template>
-  <div class="sheet-backdrop" @click.self="emit('close')">
-    <section class="share-sheet share-ready" role="dialog" aria-modal="true" :aria-label="title">
-      <header class="sheet-header">
-        <div>
-          <p class="eyebrow">{{ returnShare ? 'Private return share' : 'Private link ready' }}</p>
-          <h2>{{ title }}</h2>
-        </div>
-        <button class="icon-button" type="button" aria-label="Close" @click="emit('close')">
-          <CloseIcon />
-        </button>
-      </header>
+  <SheetShell
+    :title="title"
+    title-id="share-ready-title"
+    :eyebrow="returnShare ? 'Private return share' : 'Private link ready'"
+    sheet-class="share-ready"
+    @close="emit('close')"
+  >
+    <button
+      v-if="showQr && qrCode"
+      class="share-ready__qr-button"
+      type="button"
+      :aria-label="enlarged ? 'Reduce QR code' : 'Enlarge QR code'"
+      :aria-pressed="enlarged"
+      @click="enlarged = !enlarged"
+    >
+      <img class="share-ready__qr" :src="qrCode" alt="Location share QR code" />
+    </button>
+    <p v-if="!sourceOnline" class="field-help" role="status">
+      Link saved. The P2P connection is not ready yet; recipients can keep the link and connect when
+      this device comes online. No location is transmitted until then.
+    </p>
+    <p v-if="showQr && sourceOnline" class="share-ready__waiting" role="status">
+      Waiting for a viewer to connect… Leave this screen open if you like; it closes automatically
+      when a new viewer connects. You can also close it yourself.
+    </p>
+    <p class="field-help">
+      {{
+        returnShare
+          ? 'The return link could not be sent directly. Share it with the original sender.'
+          : 'Share this link only with people you trust. Your viewer limit and approval choices determine who can see your location.'
+      }}
+    </p>
+    <input class="share-ready__link" aria-label="Share link" :value="url" readonly />
+    <div class="share-ready__actions">
       <button
-        v-if="showQr && qrCode"
-        class="share-ready__qr-button"
+        class="icon-button"
         type="button"
-        :aria-label="enlarged ? 'Reduce QR code' : 'Enlarge QR code'"
-        :aria-pressed="enlarged"
-        @click="enlarged = !enlarged"
+        aria-label="Share via system menu"
+        title="Share link"
+        @click="shareLink"
       >
-        <img class="share-ready__qr" :src="qrCode" alt="Location share QR code" />
+        <ShareIcon aria-hidden="true" />
       </button>
-      <p v-if="!sourceOnline" class="field-help" role="status">
-        Link saved. The P2P connection is not ready yet; recipients can keep the link and connect
-        when this device comes online. No location is transmitted until then.
-      </p>
-      <p v-if="showQr && sourceOnline" class="share-ready__waiting" role="status">
-        Waiting for a viewer to connect… Leave this screen open if you like; it closes automatically
-        when a new viewer connects. You can also close it yourself.
-      </p>
-      <p class="field-help">
-        {{
-          returnShare
-            ? 'The return link could not be sent directly. Share it with the original sender.'
-            : 'Share this link only with people you trust. Your viewer limit and approval choices determine who can see your location.'
-        }}
-      </p>
-      <input class="share-ready__link" aria-label="Share link" :value="url" readonly />
-      <div class="share-ready__actions">
-        <button
-          class="icon-button"
-          type="button"
-          aria-label="Share via system menu"
-          title="Share link"
-          @click="shareLink"
-        >
-          <ShareIcon aria-hidden="true" />
-        </button>
-        <button
-          class="icon-button"
-          type="button"
-          aria-label="Copy link"
-          title="Copy link"
-          @click="copyLink"
-        >
-          <CopyIcon aria-hidden="true" />
-        </button>
-      </div>
-      <p v-if="feedback" class="field-help" role="status">{{ feedback }}</p>
-    </section>
-  </div>
+      <button
+        class="icon-button"
+        type="button"
+        aria-label="Copy link"
+        title="Copy link"
+        @click="copyLink"
+      >
+        <CopyIcon aria-hidden="true" />
+      </button>
+    </div>
+    <p v-if="feedback" class="field-help" role="status">{{ feedback }}</p>
+  </SheetShell>
 </template>
 
 <script setup lang="ts">
@@ -66,7 +61,7 @@ import { LucideCopy as CopyIcon, LucideShare2 as ShareIcon } from '@lucide/vue'
 import { createShareQr } from '../sharing/shareQr.ts'
 import { computed, onMounted, ref } from 'vue'
 
-import CloseIcon from './icons/CloseIcon.vue'
+import SheetShell from './SheetShell.vue'
 
 const props = withDefaults(
   defineProps<{ url: string; showQr?: boolean; returnShare?: boolean; sourceOnline?: boolean }>(),

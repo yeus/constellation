@@ -23,7 +23,7 @@ test('rejects an expired pasted link before opening a viewer session', async ({ 
   await pasteLocationLink(page, expired.url)
   const follow = page.getByRole('dialog', { name: 'Follow a location' })
   await expect(follow.getByRole('alert')).toContainText(/expired/i)
-  await expect(page.getByText('Seeing 1')).toHaveCount(0)
+  await expect(page.getByText('Following 1')).toHaveCount(0)
 })
 
 test('introduces Constellation in plain language and keeps the note dismissed', async ({
@@ -135,6 +135,15 @@ test('precision options keep their order and explain each choice without losing 
   await form.getByRole('button', { name: 'Explain precision choices' }).click()
   const help = page.getByRole('dialog', { name: 'Precision choices' })
   await expect(help).toBeVisible()
+  expect(
+    await page.evaluate(
+      () =>
+        [...document.querySelectorAll('.sheet-backdrop')].filter((element) => {
+          const background = getComputedStyle(element).backgroundColor
+          return background !== 'rgba(0, 0, 0, 0)' && background !== 'transparent'
+        }).length,
+    ),
+  ).toBe(1)
   await expect(help).toContainText('device-reported position')
   await expect(help).toContainText('1 km radius')
   await expect(help).toContainText('20 km radius')
@@ -285,10 +294,10 @@ test('keeps the Pages-only stable download shortcuts out of development builds',
 test('explains relay and local-storage limits in About', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('button', { name: 'Open menu' }).click()
-  await page.getByRole('button', { name: 'Privacy and licenses' }).click()
+  await page.getByRole('button', { name: 'Privacy and licences' }).click()
 
   const about = page.getByRole('dialog', { name: 'Constellation' })
-  await expect(about).toContainText('decentralized')
+  await expect(about).toContainText('decentralised')
   await expect(about).toContainText('relays cannot read location content')
   await expect(about).toContainText('configured relay for reachability')
   await expect(about).toContainText('connection metadata')
@@ -299,8 +308,9 @@ test('explains relay and local-storage limits in About', async ({ page }) => {
 
 test('reports an invalid share fragment without exposing it', async ({ page }) => {
   await page.goto('/#share=malformed-synthetic-capability')
-  await expect(page.getByRole('status').last()).toContainText('invalid or expired')
-  await expect(page.getByRole('status').last()).not.toContainText('malformed-synthetic-capability')
+  // Errors are announced assertively; confirmations and progress stay polite status notes.
+  await expect(page.getByRole('alert')).toContainText('invalid or expired')
+  await expect(page.getByRole('alert')).not.toContainText('malformed-synthetic-capability')
 })
 
 test('copies bounded session diagnostics from the top-left menu', async ({ page }) => {
@@ -391,15 +401,13 @@ test('explains when the clipboard cannot accept logs', async ({ page }) => {
   await page.getByRole('button', { name: 'Open menu' }).click()
   await page.getByRole('button', { name: 'Copy logs' }).click()
 
-  await expect(page.getByRole('status').last()).toContainText(
-    'Could not copy logs to the clipboard',
-  )
+  await expect(page.getByRole('alert')).toContainText('Could not copy logs to the clipboard')
 })
 
 test('configures a privacy-preserving location share', async ({ page }) => {
   await page.goto('/')
 
-  await expect(page.locator('.dock-peers')).toContainText('Sharing 0 · Seeing 0')
+  await expect(page.locator('.dock-peers')).toContainText('Sharing 0 · Following 0')
   await openShareCreator(page)
 
   const approximate = page.getByRole('button', { name: /Neighbourhood/ })
@@ -498,7 +506,7 @@ test('shows local position without publishing and offers link paste', async ({ p
   await page.context().setGeolocation({ latitude: 52.52, longitude: 13.405 })
   await page.goto('/')
 
-  await expect(page.getByRole('button', { name: 'Center on my location' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Centre on my location' })).toBeVisible()
   await expect(page.getByText('Sharing 0')).toBeVisible()
   const peerList = await openPeerList(page)
   await peerList.getByRole('button', { name: 'Add peer' }).click()
@@ -703,16 +711,16 @@ test('nests pending share-back under its peer and offers explicit name adoption'
   await expect(page.locator('.peer-list__item')).toHaveCount(2)
   await peer.locator('summary').first().click()
   await expect(peer).toContainText('Waiting for a viewer')
-  await expect(peer.locator('.peer-list__summary')).toContainText('Sharing and viewing')
+  await expect(peer.locator('.peer-list__summary')).toContainText('Sharing and following')
   await peer.getByRole('button', { name: 'Review advertised name Forest' }).click()
   await page
-    .getByRole('dialog', { name: 'Adopt advertised name' })
+    .getByRole('dialog', { name: 'Use Forest?' })
     .getByRole('button', { name: 'Keep current name' })
     .click()
   await expect(peer.locator('.peer-list__summary-name')).toHaveText('River')
   await peer.getByRole('button', { name: 'Review advertised name Forest' }).click()
   await page
-    .getByRole('dialog', { name: 'Adopt advertised name' })
+    .getByRole('dialog', { name: 'Use Forest?' })
     .getByRole('button', { name: 'Adopt name', exact: true })
     .click()
   const renamed = page
@@ -1059,7 +1067,9 @@ test('peer list uses distinct main actions, one filter menu, and compact details
   )
   const peer = list.locator('.peer-list__item').first()
   await expect(peer.getByRole('button', { name: 'Show River on map' })).toBeVisible()
-  await expect(peer.locator('.peer-list__summary')).toContainText('Sharing and viewing as My alias')
+  await expect(peer.locator('.peer-list__summary')).toContainText(
+    'Sharing and following as My alias',
+  )
   expect(await peer.evaluate((el) => (el as HTMLDetailsElement).open)).toBe(false)
   await peer.getByRole('button', { name: 'Show River on map' }).click()
   expect(await peer.evaluate((el) => (el as HTMLDetailsElement).open)).toBe(false)
@@ -1096,8 +1106,8 @@ test('peer list uses distinct main actions, one filter menu, and compact details
       ),
     )
     .not.toBe(previousColor)
-  await colorPicker.getByRole('textbox', { name: 'Location color hex' }).fill('#e84373')
-  await colorPicker.getByRole('textbox', { name: 'Location color hex' }).press('Tab')
+  await colorPicker.getByRole('textbox', { name: 'Location colour hex' }).fill('#e84373')
+  await colorPicker.getByRole('textbox', { name: 'Location colour hex' }).press('Tab')
   expect(
     await page.evaluate(
       () => (window as Window & { __peerCompareTest?: { color: string } }).__peerCompareTest?.color,
@@ -1159,8 +1169,8 @@ test('peer list uses distinct main actions, one filter menu, and compact details
   await list.getByRole('button', { name: 'Clear old', exact: true }).click()
   await expect(list.locator('.peer-list__item')).toHaveCount(1)
   await list.getByRole('button', { name: 'Filter peers', exact: true }).click()
-  await list.getByRole('button', { name: 'Viewing', exact: true }).click()
-  await expect(list).toHaveAttribute('aria-label', 'Following')
+  await list.getByRole('button', { name: 'Following', exact: true }).click()
+  await expect(list.locator('.peer-list__filter-menu summary')).toHaveText('Following')
   await expect(list.locator('.peer-list__filter-menu')).not.toHaveAttribute('open', '')
   await list.getByRole('button', { name: 'Filter peers', exact: true }).focus()
   await page.keyboard.press('Enter')
@@ -1221,9 +1231,12 @@ test('selected group scope lists a Local entry and offers local settings', async
     ;(window as typeof window & { groupScopeTest?: { local: boolean } }).groupScopeTest = state
   })
   const list = page.locator('.peer-list')
-  await expect(list).toHaveAttribute('aria-label', 'Selected group')
+  await expect(list).toHaveAccessibleName('Peers')
+  await expect(list.locator('.peer-list__filter-menu summary')).toHaveText('Selected group')
   await expect(list.locator('.peer-list__local')).toContainText('Local')
   await expect(list.locator('.peer-list__local')).toContainText('This device')
+  const localSettings = list.locator('.peer-list__local .peer-text-action')
+  expect((await localSettings.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(40)
   await list.getByRole('button', { name: 'Filter peers', exact: true }).click()
   await expect(list.getByRole('button', { name: 'Selected group', exact: true })).toHaveAttribute(
     'aria-pressed',

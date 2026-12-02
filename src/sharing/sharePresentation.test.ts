@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { mergeShareSummaries, hasNewShareRecipient } from './sharePresentation.ts'
+import {
+  connectionStateLabel,
+  endedReasonLabel,
+  followStatusLabel,
+  hasNewShareRecipient,
+  mergeShareSummaries,
+  precisionLabel,
+} from './sharePresentation.ts'
 import type { ShareSummary } from './sharingContracts.ts'
 
 test('background presence replaces duplicate foreground summaries without hiding distinct shares', () => {
@@ -69,4 +76,30 @@ test('QR dismissal detects a new peer even when a polled viewer count stays the 
     }),
     false,
   )
+})
+
+test('precision labels name the chosen area without changing the wire values', () => {
+  assert.equal(precisionLabel('exact'), 'Exact')
+  assert.equal(precisionLabel('approximate'), 'Neighbourhood')
+  assert.equal(precisionLabel('very-coarse'), 'City')
+})
+
+test('ended reasons read as sentences instead of raw codes', () => {
+  assert.equal(endedReasonLabel('stopped'), 'Stopped on this device')
+  assert.equal(endedReasonLabel('revoked'), 'Revoked')
+  assert.equal(endedReasonLabel('expired'), 'Expired')
+  assert.equal(endedReasonLabel('disconnected'), 'Disconnected')
+  assert.equal(endedReasonLabel('error'), 'Connection error')
+  assert.equal(endedReasonLabel('cancelled'), 'Cancelled')
+})
+
+test('follow and connection states have one display label each', () => {
+  assert.equal(followStatusLabel('live'), 'Live')
+  assert.equal(followStatusLabel('unavailable'), 'Not connected')
+  assert.equal(followStatusLabel('approval-pending'), 'Waiting for sender approval')
+  assert.equal(followStatusLabel('denied'), 'Access not approved')
+  assert.equal(connectionStateLabel('offline'), 'P2P idle')
+  assert.equal(connectionStateLabel('connecting'), 'Connecting')
+  assert.equal(connectionStateLabel('online'), 'P2P online')
+  assert.equal(connectionStateLabel('error'), 'Connection error')
 })

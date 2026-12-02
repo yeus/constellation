@@ -150,7 +150,7 @@ const assertTopRow = async (page, withIntroControl) => {
   const boxes = await Promise.all([
     actions.boundingBox(),
     page.getByRole('button', { name: 'Open menu' }).boundingBox(),
-    page.getByRole('button', { name: 'Center on my location' }).boundingBox(),
+    page.getByRole('button', { name: 'Centre on my location' }).boundingBox(),
     page.locator('.brand-wordmark').boundingBox(),
   ])
   if (boxes.some((box) => !box)) throw new Error('Expected the complete top row.')

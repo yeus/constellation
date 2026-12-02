@@ -125,7 +125,7 @@ test('keeps ended sharing history with each authenticated peer across links', as
     const firstViewer = await firstViewerContext.newPage()
     const secondViewer = await secondViewerContext.newPage()
     await source.goto('/')
-    await expect(source.getByRole('button', { name: 'Center on my location' })).toBeVisible()
+    await expect(source.getByRole('button', { name: 'Centre on my location' })).toBeVisible()
 
     await openShareCreator(source)
     await source.getByRole('textbox', { name: 'Name to share' }).fill('Trip A')
@@ -146,7 +146,7 @@ test('keeps ended sharing history with each authenticated peer across links', as
     }
 
     for (const viewer of [firstViewer, secondViewer]) {
-      const list = await openPeerFilter(viewer, 'Viewing')
+      const list = await openPeerFilter(viewer, 'Following')
       await expect(list).toContainText('Nickname received on this link: Trip A')
       await expect(list.locator('.peer-list__summary-name')).toContainText('Trip A')
       await list.getByRole('button', { name: 'Close' }).click()
@@ -178,7 +178,7 @@ test('keeps ended sharing history with each authenticated peer across links', as
     await continueInBrowserIfOffered(firstViewer)
     await expectLocationPreviewReady(firstViewer)
     await saveLocationPreview(firstViewer)
-    const viewerPeers = await openPeerFilter(firstViewer, 'Viewing')
+    const viewerPeers = await openPeerFilter(firstViewer, 'Following')
     await expect(viewerPeers).toContainText('Nickname received on this link: Trip B')
     await expect(viewerPeers).toContainText('Nickname received on this link: Trip A')
     await expect(viewerPeers).toContainText('Trip B')
@@ -214,7 +214,7 @@ test('keeps ended sharing history with each authenticated peer across links', as
       })
     })
     await firstViewer.keyboard.press('Enter')
-    await expect(firstViewer.getByRole('dialog', { name: 'Following' })).toHaveCount(0)
+    await expect(firstViewer.getByRole('dialog', { name: 'Peers' })).toHaveCount(0)
     expect(
       await firstViewer.evaluate(
         () => (window as Window & { peerToggleCount?: number }).peerToggleCount ?? 0,
@@ -315,11 +315,11 @@ test('keeps ended sharing history with each authenticated peer across links', as
 
     await openPeerFilterMenu(peers.page())
     await peers.getByRole('button', { name: 'Sharing', exact: true }).click()
-    await expect(source.getByRole('dialog', { name: 'Active shares' })).toBeVisible()
+    await expect(peers.locator('.peer-list__filter-menu summary')).toHaveText('Sharing')
     await expectHistoryRows(source)
     await openPeerFilterMenu(peers.page())
-    await peers.getByRole('button', { name: 'Viewing', exact: true }).click()
-    await expect(source.getByRole('dialog', { name: 'Following' })).toBeVisible()
+    await peers.getByRole('button', { name: 'Following', exact: true }).click()
+    await expect(peers.locator('.peer-list__filter-menu summary')).toHaveText('Following')
     await expect(peers.locator('.peer-list__item')).toHaveCount(0)
     await openPeerFilterMenu(peers.page())
     await peers.getByRole('button', { name: 'Both', exact: true }).click()
@@ -433,7 +433,7 @@ test('single-recipient links wait for source approval before revealing a locatio
     await expect(request).toBeVisible({ timeout: 30_000 })
     await expect(shareReady).toHaveCount(0)
 
-    const firstFollowing = await openPeerFilter(firstViewer, 'Viewing')
+    const firstFollowing = await openPeerFilter(firstViewer, 'Following')
     await expect(firstFollowing).toContainText('Waiting for sender approval')
     await expect(firstFollowing).toContainText('Last location: not received')
 
@@ -448,7 +448,7 @@ test('single-recipient links wait for source approval before revealing a locatio
 
     const forwardedViewer = await forwardedViewerContext.newPage()
     await openIncomingLink(forwardedViewer, url)
-    const forwardedFollowing = await openPeerFilter(forwardedViewer, 'Viewing')
+    const forwardedFollowing = await openPeerFilter(forwardedViewer, 'Following')
     await expect(forwardedFollowing).toContainText('Access not approved')
     await expect(forwardedFollowing).toContainText('Last location: not received')
     await expect(source.getByRole('region', { name: 'Viewer access request' })).toHaveCount(0)
@@ -472,7 +472,7 @@ test('share-back requires the normal options dialog and preserves chosen precisi
     async ({ first, second, viewer }) => {
       await saveLocationPreview(viewer)
       const startReturn = async () => {
-        const list = await openPeerFilter(viewer, 'Viewing')
+        const list = await openPeerFilter(viewer, 'Following')
         const peer = list.locator('.peer-list__item').filter({ hasText: 'River' })
         await expandPeerDetails(peer)
         await peer.getByRole('button', { name: 'Share back to River', exact: true }).click()
@@ -524,12 +524,12 @@ test('share-back requires the normal options dialog and preserves chosen precisi
       expect(result.expiresAt).toBeLessThanOrEqual(Date.now() + 8 * 60 * 60_000)
       await offer.getByRole('button', { name: 'Allow', exact: true }).click()
       await expect(waiting).toHaveCount(0, { timeout: 30_000 })
-      const peers = await openPeerFilter(viewer, 'Viewing')
+      const peers = await openPeerFilter(viewer, 'Following')
       const river = peers.locator('.peer-list__item').filter({ hasText: 'River' })
       await expandPeerDetails(river)
       await expect(river.getByRole('button', { name: 'Share back to River' })).toHaveCount(0)
       await river.getByRole('button', { name: 'Revoke peer River' }).click()
-      await expect(viewer.locator('.dock-peers')).toContainText('Sharing 0 · Seeing 1', {
+      await expect(viewer.locator('.dock-peers')).toContainText('Sharing 0 · Following 1', {
         timeout: 30_000,
       })
       const endState = await viewer.evaluate(async () => {
@@ -624,7 +624,7 @@ test('return consent applies to every viewer of the same original link', async (
         .getByRole('region', { name: 'Location preview' })
         .getByRole('button', { name: 'Add peer' }),
     ).toBeVisible({ timeout: 30_000 })
-    await openPeerFilter(secondViewer, 'Viewing')
+    await openPeerFilter(secondViewer, 'Following')
     await expandPeerDetails(secondViewer.locator('.peer-list__item').first())
     const secondReturnForm = secondViewer.getByRole('button', { name: /Share back to/ })
     await secondReturnForm.click()
@@ -670,7 +670,7 @@ test('return consent applies to every viewer of the same original link', async (
         { timeout: 30_000 },
       )
       .toBe(1)
-    await expect(source.locator('.dock-peers')).toContainText('Seeing 2', { timeout: 30_000 })
+    await expect(source.locator('.dock-peers')).toContainText('Following 2', { timeout: 30_000 })
     await expect(offer).toHaveCount(0)
     const peerList = await openPeerList(source)
     await expect(peerList.locator('.peer-list__item')).toHaveCount(2)
@@ -682,7 +682,7 @@ test('return consent applies to every viewer of the same original link', async (
     const mutualPeer = peerList.locator('.peer-list__item')
     await expect(mutualPeer).toHaveCount(2)
     await expect(mutualPeer.first().locator('.peer-list__summary')).toContainText(
-      'Sharing and viewing',
+      'Sharing and following',
     )
     await expandPeerDetails(mutualPeer.first())
     await expect(mutualPeer.first()).toContainText('Connected viewers (2)')
@@ -691,7 +691,7 @@ test('return consent applies to every viewer of the same original link', async (
     const thirdViewer = await thirdViewerContext.newPage()
     await openIncomingLink(thirdViewer, url)
     await expectLocationPreviewReady(thirdViewer)
-    await openPeerFilter(thirdViewer, 'Viewing')
+    await openPeerFilter(thirdViewer, 'Following')
     await expandPeerDetails(thirdViewer.locator('.peer-list__item').first())
     await thirdViewer.getByRole('button', { name: /Share back to/ }).click()
     await thirdViewer
@@ -716,7 +716,7 @@ test('return consent applies to every viewer of the same original link', async (
         { cause: error },
       )
     }
-    await expect(source.locator('.dock-peers')).toContainText('Seeing 3', { timeout: 30_000 })
+    await expect(source.locator('.dock-peers')).toContainText('Following 3', { timeout: 30_000 })
     await expect(source.getByRole('region', { name: 'Return location offered' })).toHaveCount(0)
   } finally {
     await thirdViewerContext.close()
@@ -992,7 +992,7 @@ test('very coarse shares deliver a 20 km approximate area to a browser viewer', 
         }),
       )
       .toBeTruthy()
-    await openPeerFilter(viewer, 'Viewing')
+    await openPeerFilter(viewer, 'Following')
     await expandPeerDetails(viewer.locator('.peer-list__item').first())
     await expect(
       viewer.locator('.peer-list__summary').getByRole('button', { name: /^Show .+ on map$/ }),
@@ -1077,7 +1077,7 @@ test('browser link requires consent and saves only after Add peer without recipi
     const saved = viewer.getByRole('region', { name: 'Peer added' })
     await expect(saved.getByRole('button', { name: 'Share back' })).toBeVisible()
     await saved.getByRole('button', { name: 'Not now' }).click()
-    await expect(viewer.locator('.dock-peers')).toContainText('Seeing 1')
+    await expect(viewer.locator('.dock-peers')).toContainText('Following 1')
     expect(
       await viewer.evaluate(
         () => (window as typeof window & { ownGpsRequests: number }).ownGpsRequests,
@@ -1094,16 +1094,14 @@ test('browser link requires consent and saves only after Add peer without recipi
     })
     expect(returnOffers).toBe(0)
     await viewer.reload()
-    await expect(viewer.locator('.dock-peers')).toContainText('Seeing 1', { timeout: 30_000 })
-    const follows = await openPeerFilter(viewer, 'Viewing')
+    await expect(viewer.locator('.dock-peers')).toContainText('Following 1', { timeout: 30_000 })
+    const follows = await openPeerFilter(viewer, 'Following')
     await expect(follows).toContainText('Saved')
     await expect(follows.getByRole('button', { name: /Share approximate location/ })).toHaveCount(0)
-    await expect(viewer.getByRole('dialog', { name: 'Following' })).toContainText('Saved')
+    await expect(viewer.getByRole('dialog', { name: 'Peers' })).toContainText('Saved')
     await expandPeerDetails(viewer.locator('.peer-list__item').first())
     await expect(
-      viewer
-        .getByRole('dialog', { name: 'Following' })
-        .getByRole('button', { name: /Share back to/ }),
+      viewer.getByRole('dialog', { name: 'Peers' }).getByRole('button', { name: /Share back to/ }),
     ).toBeVisible({ timeout: 30_000 })
   } finally {
     await viewerContext.close()
@@ -1224,7 +1222,7 @@ test('shares a browser location over an authenticated P2P stream', async ({
 
   try {
     await source.goto('/')
-    await expect(source.getByRole('button', { name: 'Center on my location' })).toBeVisible()
+    await expect(source.getByRole('button', { name: 'Centre on my location' })).toBeVisible()
     await openShareCreator(source)
     await source.getByRole('textbox', { name: 'Name to share' }).fill('Original share')
     await source.getByRole('button', { name: 'Create location link' }).click()
@@ -1269,27 +1267,24 @@ test('shares a browser location over an authenticated P2P stream', async ({
     })
     await request.getByRole('button', { name: 'Approve this device' }).click()
     await saveLocationPreview(viewer)
-    await expect(viewer.locator('.dock-peers')).toContainText('Seeing 1')
+    await expect(viewer.locator('.dock-peers')).toContainText('Following 1')
     await openPeerFilter(source, 'Sharing')
     await expandPeerDetails(source.locator('.peer-list__item').first())
-    await expect(source.getByRole('dialog', { name: 'Active shares' })).toContainText(
-      '1 connected',
-      { timeout: 30_000 },
-    )
+    await expect(source.getByRole('dialog', { name: 'Peers' })).toContainText('1 connected', {
+      timeout: 30_000,
+    })
     await expect(source.getByText('Connected viewers (1)')).toBeVisible({ timeout: 30_000 })
     await source.getByText('Connected viewers (1)').click()
-    await expect(source.getByRole('dialog', { name: 'Active shares' })).toContainText('Connection ')
+    await expect(source.getByRole('dialog', { name: 'Peers' })).toContainText('Connection ')
     await source.getByRole('button', { name: /Edit device name/ }).click()
     await source.getByRole('textbox', { name: 'Device name' }).fill('Friend phone')
     await source
-      .getByRole('dialog', { name: 'Active shares' })
+      .getByRole('dialog', { name: 'Peers' })
       .getByRole('button', { name: 'Save' })
       .click()
-    await expect(source.getByRole('dialog', { name: 'Active shares' })).toContainText(
-      'Friend phone',
-    )
+    await expect(source.getByRole('dialog', { name: 'Peers' })).toContainText('Friend phone')
     await source
-      .getByRole('dialog', { name: 'Active shares' })
+      .getByRole('dialog', { name: 'Peers' })
       .getByRole('button', { name: 'Close' })
       .click()
     await source.getByRole('button', { name: 'Open menu' }).click()
@@ -1308,11 +1303,11 @@ test('shares a browser location over an authenticated P2P stream', async ({
       .getByRole('dialog', { name: 'P2P diagnostics' })
       .getByRole('button', { name: 'Close' })
       .click()
-    await openPeerFilter(viewer, 'Viewing')
+    await openPeerFilter(viewer, 'Following')
     await expandPeerDetails(viewer.locator('.peer-list__item').first())
     await expect(
       viewer
-        .getByRole('dialog', { name: 'Following' })
+        .getByRole('dialog', { name: 'Peers' })
         .locator('.peer-list__summary')
         .getByRole('button', { name: /^Show .+ on map$/ }),
     ).toBeVisible({ timeout: 30_000 })
@@ -1320,54 +1315,51 @@ test('shares a browser location over an authenticated P2P stream', async ({
       'Waiting for the first location',
     )
     await viewer
-      .getByRole('dialog', { name: 'Following' })
+      .getByRole('dialog', { name: 'Peers' })
       .getByRole('button', { name: 'Close' })
       .click()
     await viewer.reload()
-    await expect(viewer.locator('.dock-peers')).toContainText('Seeing 1', {
+    await expect(viewer.locator('.dock-peers')).toContainText('Following 1', {
       timeout: 30_000,
     })
     await source.reload()
     await expect(source.locator('.dock-peers')).toContainText('Sharing 1', { timeout: 30_000 })
     await expect(source.getByText('Your position ready')).toBeVisible({ timeout: 15_000 })
-    await openPeerFilter(viewer, 'Viewing')
+    await openPeerFilter(viewer, 'Following')
     await expandPeerDetails(viewer.locator('.peer-list__item').first())
     await expect(
       viewer
-        .getByRole('dialog', { name: 'Following' })
+        .getByRole('dialog', { name: 'Peers' })
         .locator('.peer-list__summary')
         .getByRole('button', { name: /^Show .+ on map$/ }),
     ).toBeVisible({ timeout: 30_000 })
-    await expect(viewer.getByRole('dialog', { name: 'Following' })).toContainText('Last location')
-    await expect(viewer.getByRole('dialog', { name: 'Following' })).toContainText(
+    await expect(viewer.getByRole('dialog', { name: 'Peers' })).toContainText('Last location')
+    await expect(viewer.getByRole('dialog', { name: 'Peers' })).toContainText(
       'Updates received this session',
     )
-    await expect(viewer.getByRole('dialog', { name: 'Following' })).toContainText('Following since')
-    await expect(viewer.getByRole('dialog', { name: 'Following' })).toContainText('Time left')
+    await expect(viewer.getByRole('dialog', { name: 'Peers' })).toContainText('Following since')
+    await expect(viewer.getByRole('dialog', { name: 'Peers' })).toContainText('Time left')
     await viewer.getByRole('button', { name: /Edit nickname for/ }).click()
     await viewer.getByRole('textbox', { name: 'Your nickname' }).fill('Local friend')
     await viewer
-      .getByRole('dialog', { name: 'Following' })
+      .getByRole('dialog', { name: 'Peers' })
       .getByRole('button', { name: 'Save' })
       .click()
-    await expect(viewer.getByRole('dialog', { name: 'Following' })).toContainText('Local friend')
+    await expect(viewer.getByRole('dialog', { name: 'Peers' })).toContainText('Local friend')
     await viewer
-      .getByRole('dialog', { name: 'Following' })
+      .getByRole('dialog', { name: 'Peers' })
       .getByRole('button', { name: 'Close' })
       .click()
     await expect(source.getByRole('button', { name: 'Share location' })).toHaveCount(0)
     await openPeerFilter(source, 'Sharing')
     await expandPeerDetails(source.locator('.peer-list__item').first())
-    await expect(source.getByRole('dialog', { name: 'Active shares' })).toContainText(
-      '1 connected',
-      { timeout: 45_000 },
-    )
+    await expect(source.getByRole('dialog', { name: 'Peers' })).toContainText('1 connected', {
+      timeout: 45_000,
+    })
     await source.getByText('Connected viewers (1)').click()
-    await expect(source.getByRole('dialog', { name: 'Active shares' })).toContainText(
-      'Friend phone',
-    )
+    await expect(source.getByRole('dialog', { name: 'Peers' })).toContainText('Friend phone')
     await source
-      .getByRole('dialog', { name: 'Active shares' })
+      .getByRole('dialog', { name: 'Peers' })
       .getByRole('button', { name: 'Close' })
       .click()
 
@@ -1386,7 +1378,7 @@ test('shares a browser location over an authenticated P2P stream', async ({
 
     await openPeerFilter(source, 'Sharing')
     const originalSharePeer = source
-      .getByRole('dialog', { name: 'Active shares' })
+      .getByRole('dialog', { name: 'Peers' })
       .locator('.peer-list__item')
       .filter({ hasText: 'Original share' })
     await expect(originalSharePeer).toHaveCount(1)
@@ -1400,8 +1392,8 @@ test('shares a browser location over an authenticated P2P stream', async ({
       'The sender revoked your access to this location.',
       { timeout: 15_000 },
     )
-    await expect(viewer.locator('.dock-peers')).toContainText('Seeing 0')
-    await openPeerFilter(viewer, 'Viewing')
+    await expect(viewer.locator('.dock-peers')).toContainText('Following 0')
+    await openPeerFilter(viewer, 'Following')
     const history = viewer.locator('.peer-list')
     await openPeerFilterMenu(history.page())
     await expect(history.getByLabel('Show ended')).not.toBeChecked()
@@ -1409,12 +1401,12 @@ test('shares a browser location over an authenticated P2P stream', async ({
     await openPeerFilterMenu(history.page())
     await history.getByLabel('Show ended').check()
     await expect(history.locator('.peer-list__item')).toHaveCount(1)
-    await expect(history).toContainText('Viewed · revoked')
-    const remainingShare = source.getByRole('dialog', { name: 'Active shares' })
+    await expect(history).toContainText('Followed · Revoked')
+    const remainingShare = source.getByRole('dialog', { name: 'Peers' })
     // Revoking Original share must not disconnect the second accepted viewer.
     await expect(remainingShare).toContainText('Second')
     await expect(remainingShare).toContainText('1 connected', { timeout: 30_000 })
-    await expect(secondViewer.locator('.dock-peers')).toContainText('Seeing 1', {
+    await expect(secondViewer.locator('.dock-peers')).toContainText('Following 1', {
       timeout: 30_000,
     })
     await expandPeerDetails(source.locator('.peer-list__item').first())
@@ -1472,7 +1464,7 @@ test('blocking one viewer device preserves the other and survives source reload'
       timeout: 30_000,
     })
     await openPeerFilter(source, 'Sharing')
-    const shares = source.getByRole('dialog', { name: 'Active shares' })
+    const shares = source.getByRole('dialog', { name: 'Peers' })
     await expect(shares).toContainText('1 connected', { timeout: 30_000 })
     await expandPeerDetails(source.locator('.peer-list__item').first())
     await shares.getByText('Connected viewers (1)').click()
@@ -1553,12 +1545,9 @@ test('blocking one viewer device preserves the other and survives source reload'
     await expect(source.locator('.dock-peers')).toContainText('Sharing 1')
     await openPeerFilter(source, 'Sharing')
     await expandPeerDetails(source.locator('.peer-list__item').first())
-    await expect(source.getByRole('dialog', { name: 'Active shares' })).toContainText(
-      '1 connected',
-      {
-        timeout: 30_000,
-      },
-    )
+    await expect(source.getByRole('dialog', { name: 'Peers' })).toContainText('1 connected', {
+      timeout: 30_000,
+    })
   } finally {
     await secondContext.close()
     await firstContext.close()
@@ -1581,7 +1570,7 @@ test('follows two independent sources and stops one without removing the other',
     {},
     async ({ first, second, viewer }) => {
       await test.step('manage and stop one follow', async () => {
-        const following = await openPeerFilter(viewer, 'Viewing')
+        const following = await openPeerFilter(viewer, 'Following')
         const followRows = following.locator('.peer-list__item')
         await expect(followRows).toHaveCount(2, { timeout: 30_000 })
         await expandPeerDetails(followRows.nth(0))
@@ -1633,7 +1622,9 @@ test('follows two independent sources and stops one without removing the other',
         })
         expect(localEnd).toContain('stopped')
         await viewer.reload()
-        await expect(viewer.locator('.dock-peers')).toContainText('Seeing 1', { timeout: 30_000 })
+        await expect(viewer.locator('.dock-peers')).toContainText('Following 1', {
+          timeout: 30_000,
+        })
         expect(await readStopState(viewer)).toMatchObject({
           followedCount: 1,
           pendingStopCount: 1,
@@ -1645,7 +1636,9 @@ test('follows two independent sources and stops one without removing the other',
           timeout: 30_000,
         })
         await viewer.reload()
-        await expect(viewer.locator('.dock-peers')).toContainText('Seeing 1', { timeout: 30_000 })
+        await expect(viewer.locator('.dock-peers')).toContainText('Following 1', {
+          timeout: 30_000,
+        })
         await expect
           .poll(async () => (await readStopState(offlineSource)).stoppedViewers.length, {
             timeout: 30_000,
@@ -1705,17 +1698,17 @@ test('follows two independent sources and stops one without removing the other',
         })
 
         await openPeerFilter(offlineSource, 'Sharing')
-        await expect(offlineSource.getByRole('dialog', { name: 'Active shares' })).toContainText(
+        await expect(offlineSource.getByRole('dialog', { name: 'Peers' })).toContainText(
           '0 connected',
           { timeout: 30_000 },
         )
         await openPeerFilter(remainingSource, 'Sharing')
         // Reconnects run on a 10-second sweep after reload; require a live session.
-        await expect(remainingSource.getByRole('dialog', { name: 'Active shares' })).toContainText(
+        await expect(remainingSource.getByRole('dialog', { name: 'Peers' })).toContainText(
           '1 connected',
           { timeout: 45_000 },
         )
-        const remainingFollows = await openPeerFilter(viewer, 'Viewing')
+        const remainingFollows = await openPeerFilter(viewer, 'Following')
         const remainingFollowRows = remainingFollows.locator('.peer-list__item')
         await expect(remainingFollowRows).toHaveCount(1)
         await expandPeerDetails(remainingFollowRows.first())
@@ -1792,9 +1785,9 @@ test('revoking an active share immediately removes its location and records its 
     await request.getByRole('button', { name: 'Approve this device' }).click()
     await saveLocationPreview(viewer)
 
-    await openPeerFilter(viewer, 'Viewing')
+    await openPeerFilter(viewer, 'Following')
     await expandPeerDetails(viewer.locator('.peer-list__item').first())
-    const following = viewer.getByRole('dialog', { name: 'Following' })
+    const following = viewer.getByRole('dialog', { name: 'Peers' })
     await expect(following).not.toContainText('Last location: not received', { timeout: 30_000 })
     await following.getByRole('button', { name: 'Close' }).click()
 
@@ -1806,8 +1799,8 @@ test('revoking an active share immediately removes its location and records its 
       'The sender revoked your access to this location.',
       { timeout: 15_000 },
     )
-    await expect(viewer.locator('.dock-peers')).toContainText('Seeing 0')
-    await openPeerFilter(viewer, 'Viewing')
+    await expect(viewer.locator('.dock-peers')).toContainText('Following 0')
+    await openPeerFilter(viewer, 'Following')
     const history = viewer.locator('.peer-list')
     await openPeerFilterMenu(history.page())
     await expect(history.getByLabel('Show ended')).not.toBeChecked()
@@ -1815,7 +1808,7 @@ test('revoking an active share immediately removes its location and records its 
     await openPeerFilterMenu(history.page())
     await history.getByLabel('Show ended').check()
     await expect(history.locator('.peer-list__item')).toHaveCount(1)
-    await expect(history).toContainText('Viewed · revoked')
+    await expect(history).toContainText('Followed · Revoked')
   } finally {
     await viewerContext.close()
     await sourceContext.close()
@@ -1869,7 +1862,7 @@ test('a disconnected viewer learns revocation after the source restarts', async 
     await expect(source.locator('.dock-peers')).toContainText('Sharing 0')
     viewer = await viewerContext.newPage()
     await viewer.goto('/')
-    await expect(viewer.locator('.dock-peers')).toContainText('Seeing 0', { timeout: 30_000 })
+    await expect(viewer.locator('.dock-peers')).toContainText('Following 0', { timeout: 30_000 })
     await expect
       .poll(
         () =>
@@ -1894,13 +1887,13 @@ test('a disconnected viewer learns revocation after the source restarts', async 
       return rejectEndedShare(url)
     }, url)
     expect(endedAcceptance).toEqual({ rejected: true, received: 0, history: ['revoked'] })
-    const history = await openPeerFilter(viewer, 'Viewing')
+    const history = await openPeerFilter(viewer, 'Following')
     await openPeerFilterMenu(history.page())
     await expect(history.getByLabel('Show ended')).not.toBeChecked()
     await openPeerFilterMenu(history.page())
     await history.getByLabel('Show ended').check()
     await expect(history.locator('.peer-list__item')).toHaveCount(1)
-    await expect(history).toContainText('Viewed · revoked')
+    await expect(history).toContainText('Followed · Revoked')
     await expect(
       viewer.getByRole('button', { name: /Share approximate location for 1 hour back to/ }),
     ).toHaveCount(0)

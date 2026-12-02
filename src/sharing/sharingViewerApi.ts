@@ -1366,8 +1366,7 @@ const createSetFollowTraceEnabled =
   async (shareId, enabled) => {
     await ctx.prepareState()
     const entry = ctx.followed.get(shareId)
-    if (!entry || !entry.saved)
-      throw new Error('Save this subscription before recording its history.')
+    if (!entry || !entry.saved) throw new Error('Add this peer before recording its history.')
     if (!ctx.store || !ctx.privateStateAvailable)
       throw new Error('Protected storage is unavailable.')
     if (entry.traceEnabled === enabled) return

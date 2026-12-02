@@ -1,26 +1,17 @@
 <template>
-  <div class="sheet-backdrop" @click.self="emit('close')">
-    <section
-      class="share-sheet qr-scanner"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Scan QR code"
-    >
-      <header class="sheet-header">
-        <div>
-          <p class="eyebrow">Add location</p>
-          <h2>Scan QR code</h2>
-        </div>
-        <button class="icon-button" type="button" aria-label="Close" @click="emit('close')">
-          <CloseIcon />
-        </button>
-      </header>
-      <video ref="video" autoplay muted playsinline aria-label="QR camera preview" />
-      <p class="field-help" role="status">
-        {{ error || 'Point the camera at a Constellation share QR code.' }}
-      </p>
-    </section>
-  </div>
+  <SheetShell
+    title="Scan QR code"
+    title-id="qr-scanner-title"
+    eyebrow="Add location"
+    sheet-class="qr-scanner"
+    :nested="nested"
+    @close="emit('close')"
+  >
+    <video ref="video" autoplay muted playsinline aria-label="QR camera preview" />
+    <p class="field-help" role="status">
+      {{ error || 'Point the camera at a Constellation share QR code.' }}
+    </p>
+  </SheetShell>
 </template>
 
 <script setup lang="ts">
@@ -28,7 +19,7 @@ import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { prepareZXingModule, readBarcodes } from 'zxing-wasm/reader'
 import zxingReaderWasmUrl from 'zxing-wasm/reader/zxing_reader.wasm?url'
 
-import CloseIcon from './icons/CloseIcon.vue'
+import SheetShell from './SheetShell.vue'
 
 interface NativeBarcodeDetector {
   detect(source: CanvasImageSource): Promise<readonly { rawValue: string }[]>
@@ -44,6 +35,7 @@ const FALLBACK_SCAN_INTERVAL_MS = 180
 const FALLBACK_SCAN_WIDTH = 1280
 const MAX_NATIVE_FAILURES = 3
 
+withDefaults(defineProps<{ nested?: boolean }>(), { nested: false })
 const emit = defineEmits<{ close: []; scan: [url: string] }>()
 const video = ref<HTMLVideoElement>()
 const error = ref('')

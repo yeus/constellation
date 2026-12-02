@@ -5,6 +5,7 @@ import test from 'node:test'
 const privacy = fs.readFileSync('public/privacy/index.html', 'utf8')
 const about = fs.readFileSync('src/components/AboutSheet.vue', 'utf8')
 const map = fs.readFileSync('src/views/MapView.vue', 'utf8')
+const sheetShell = fs.readFileSync('src/components/SheetShell.vue', 'utf8')
 const declaration = fs.readFileSync('docs/ANDROID_SPECIAL_USE_PLAY_DECLARATION.md', 'utf8')
 
 const privacyUrl = 'https://constellation.taskyon.space/privacy/'
@@ -25,7 +26,9 @@ test('public policy is a standalone document linked within the app', () => {
 
 test('Android background location permission is preceded by an explicit in-app consent dialog', () => {
   assert.match(map, /@enable-permissions="backgroundLocationDisclosureOpen = true"/)
-  assert.match(map, /role="dialog"[\s\S]*?background-location-disclosure-title/)
+  // SheetShell owns role="dialog" and labels it by the title id.
+  assert.match(map, /<SheetShell[\s\S]*?title-id="background-location-disclosure-title"/)
+  assert.match(sheetShell, /role="dialog"[\s\S]*?:aria-labelledby="titleId"/)
   assert.match(map, /collects location data[\s\S]*?when the app is closed or not in use/)
   assert.match(map, /Not now/)
   assert.match(map, /Continue to Android permissions/)

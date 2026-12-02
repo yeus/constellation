@@ -26,6 +26,7 @@ cp .screenshots/constellation-following.png fastlane/metadata/android/en-US/imag
 cp .screenshots/constellation-share.png fastlane/metadata/android/en-US/images/phoneScreenshots/2.png
 cp .screenshots/constellation-welcome.png fastlane/metadata/android/en-US/images/phoneScreenshots/3.png
 cp src-tauri/icons/icon.png fastlane/metadata/android/en-US/images/icon.png
+cp .screenshots/constellation-desktop.png packaging/flatpak/screenshots/constellation-desktop.png
 ```
 
 `changelogs/105503.txt` corresponds to

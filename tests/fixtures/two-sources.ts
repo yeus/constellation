@@ -62,7 +62,7 @@ const followTwoSources = async (
   const firstRequest = first.getByRole('region', { name: 'Viewer access request' })
   await expectSecureComparison(first, viewer)
   await firstRequest.getByRole('button', { name: 'Approve this device' }).click()
-  await expect(viewer.locator('.dock-peers')).toContainText('Seeing 1')
+  await expect(viewer.locator('.dock-peers')).toContainText('Following 1')
   await afterFirstFollow?.(viewer)
   const peerList = await openPeerList(viewer)
   await peerList.getByRole('button', { name: 'Add peer' }).click()
@@ -71,7 +71,7 @@ const followTwoSources = async (
   const secondRequest = second.getByRole('region', { name: 'Viewer access request' })
   await expectSecureComparison(second, viewer)
   await secondRequest.getByRole('button', { name: 'Approve this device' }).click()
-  await expect(viewer.locator('.dock-peers')).toContainText('Seeing 2', { timeout: 30_000 })
+  await expect(viewer.locator('.dock-peers')).toContainText('Following 2', { timeout: 30_000 })
 }
 
 export const withTwoSources = async (

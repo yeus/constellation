@@ -1,52 +1,41 @@
 <template>
-  <div class="sheet-backdrop" @click.self="emit('close')">
-    <section
-      class="share-sheet diagnostics-sheet"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="diagnostics-title"
-    >
-      <header class="sheet-header">
-        <div>
-          <p class="eyebrow">Build and browser</p>
-          <h2 id="diagnostics-title">Diagnostics</h2>
+  <SheetShell
+    title="Diagnostics"
+    title-id="diagnostics-title"
+    eyebrow="Build and browser"
+    sheet-class="diagnostics-sheet"
+    @close="emit('close')"
+  >
+    <p class="field-help">
+      Copy this report when reporting a bug. It contains app build and browser details. It does not
+      include locations, share links, peer IDs, or network addresses. The user agent can identify
+      your browser and device type, so review the report before posting it publicly.
+    </p>
+
+    <section v-for="section in sections" :key="section.title" class="diagnostics-section">
+      <h3>{{ section.title }}</h3>
+      <dl>
+        <div v-for="item in section.items" :key="item.label" class="diagnostics-row">
+          <dt>{{ item.label }}</dt>
+          <dd>{{ item.value }}</dd>
         </div>
-        <button class="icon-button" type="button" aria-label="Close" @click="emit('close')">
-          <CloseIcon />
-        </button>
-      </header>
-
-      <p class="field-help">
-        Copy this report when reporting a bug. It contains app build and browser details. It does
-        not include locations, share links, peer IDs, or network addresses. The user agent can
-        identify your browser and device type, so review the report before posting it publicly.
-      </p>
-
-      <section v-for="section in sections" :key="section.title" class="diagnostics-section">
-        <h3>{{ section.title }}</h3>
-        <dl>
-          <div v-for="item in section.items" :key="item.label" class="diagnostics-row">
-            <dt>{{ item.label }}</dt>
-            <dd>{{ item.value }}</dd>
-          </div>
-        </dl>
-      </section>
-
-      <button class="secondary-action" type="button" @click="emit('run')">
-        Run sharing diagnostics
-      </button>
-      <button class="primary-action diagnostics-copy" type="button" @click="copyDiagnostics">
-        Copy diagnostics
-      </button>
-      <p class="diagnostics-copy-status" role="status" aria-live="polite">{{ copyStatus }}</p>
+      </dl>
     </section>
-  </div>
+
+    <button class="secondary-action" type="button" @click="emit('run')">
+      Run sharing diagnostics
+    </button>
+    <button class="primary-action diagnostics-copy" type="button" @click="copyDiagnostics">
+      Copy diagnostics
+    </button>
+    <p class="diagnostics-copy-status" role="status" aria-live="polite">{{ copyStatus }}</p>
+  </SheetShell>
 </template>
 
 <script setup lang="ts">
 import { ref } from 'vue'
 
-import CloseIcon from './icons/CloseIcon.vue'
+import SheetShell from './SheetShell.vue'
 import { createDiagnosticSections, formatDiagnosticReport } from '../diagnostics/buildInfo.ts'
 
 const emit = defineEmits<{ close: []; run: [] }>()

@@ -30,7 +30,7 @@ test('runs the suite with explicit skipped results and a safe copyable report', 
   expect(JSON.stringify(report)).not.toMatch(/#share=|\/ip4\/|latitude|longitude|peerId|https:\/\//)
   await page.getByRole('button', { name: 'Back to diagnostics' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click()
-  await expect(page.locator('.dock-peers')).toContainText('Sharing 0 · Seeing 0')
+  await expect(page.locator('.dock-peers')).toContainText('Sharing 0 · Following 0')
 })
 
 test('runs the PMTiles cache diagnostic against real browser storage', async ({ page }) => {
@@ -47,6 +47,17 @@ test('runs the PMTiles cache diagnostic against real browser storage', async ({ 
   expect(JSON.stringify(report)).not.toMatch(/#share=|\/ip4\/|latitude|longitude|peerId/)
   await page.getByRole('button', { name: 'Back to diagnostics' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click()
+})
+
+test('closes the sharing diagnostics sheet when the backdrop is clicked', async ({ page }) => {
+  await openSuite(page)
+  const sheet = page.getByRole('dialog', { name: 'Sharing diagnostics', exact: true })
+  await expect(sheet).toBeVisible()
+  await page
+    .locator('.sheet-backdrop')
+    .last()
+    .click({ position: { x: 5, y: 5 } })
+  await expect(sheet).toHaveCount(0)
 })
 
 test('cancels a waiting pair and closes its temporary session', async ({ page }) => {

@@ -1,22 +1,14 @@
 <template>
-  <div class="sheet-backdrop share-backdrop" @click.self="emit('close')">
-    <section
-      v-show="!privacyOpen && !precisionHelpOpen && !nameHelpOpen"
-      class="share-sheet share-sheet--create"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="share-title"
+  <!-- One root keeps v-show and fallthrough attributes working for nested dialogs. -->
+  <div class="sheet-layer">
+    <SheetShell
+      title="Share your location"
+      title-id="share-title"
+      eyebrow="New share"
+      sheet-class="share-sheet--create"
+      :visible="!privacyOpen && !precisionHelpOpen && !nameHelpOpen"
+      @close="emit('close')"
     >
-      <header class="sheet-header">
-        <div>
-          <p class="eyebrow">New share</p>
-          <h2 id="share-title">Share your location</h2>
-        </div>
-        <button class="icon-button" type="button" aria-label="Close" @click="emit('close')">
-          <CloseIcon />
-        </button>
-      </header>
-
       <p v-if="returnRecipientName" class="field-help">
         Sharing back to {{ returnRecipientName }}. Only this sender receives the private offer.
       </p>
@@ -204,10 +196,77 @@
       >
         More info
       </button>
-    </section>
-    <SharingPrivacyDialog v-if="privacyOpen" @close="closePrivacy" />
-    <PrecisionHelpDialog v-if="precisionHelpOpen" @close="closePrecisionHelp" />
-    <ShareNameHelpDialog v-if="nameHelpOpen" @close="closeNameHelp" />
+    </SheetShell>
+    <HelpDialog
+      v-if="privacyOpen"
+      title="Your location stays between devices"
+      title-id="sharing-privacy-title"
+      close-label="Close privacy information"
+      @close="closePrivacy"
+    >
+      <p>
+        Constellation sends location updates with <strong>end-to-end encryption</strong>. Only your
+        device and the receiving devices can read them. Constellation keeps no location history on
+        its servers.
+      </p>
+      <p>
+        <strong>You choose what viewers receive:</strong> an approximate area, a very coarse area,
+        or your device’s location accuracy—and how long sharing lasts.
+      </p>
+      <p>
+        Devices connect directly when possible. When a relay helps forward the connection, it cannot
+        read your encrypted location.
+      </p>
+      <p class="field-help">
+        A receiver can still save or share what they receive. Stopping sharing prevents future
+        updates.
+      </p>
+    </HelpDialog>
+    <HelpDialog
+      v-if="precisionHelpOpen"
+      title="Precision choices"
+      title-id="precision-help-title"
+      close-label="Close precision help"
+      @close="closePrecisionHelp"
+    >
+      <p>
+        <strong>Exact</strong> shares the device-reported position and its uncertainty without added
+        blurring. Device and permission accuracy still apply.
+      </p>
+      <p>
+        <strong>Neighbourhood</strong> shares a stable approximate area with a default 1 km radius.
+        It is a size label, not a named neighbourhood.
+      </p>
+      <p>
+        <strong>City</strong> shares a stable city-sized approximate area with a minimum 20 km
+        radius. It is a size label, not a named city.
+      </p>
+      <p class="field-help">
+        Poor device accuracy can enlarge the disclosed uncertainty. Neither Neighbourhood nor City
+        promises anonymity.
+      </p>
+    </HelpDialog>
+    <HelpDialog
+      v-if="nameHelpOpen"
+      title="Private nicknames for sharing"
+      title-id="nickname-help-title"
+      close-label="Close nickname help"
+      @close="closeNameHelp"
+    >
+      <p>
+        Every new location link gets a fresh random nickname, independent of your device name and
+        other links. You can edit it or roll another before creating the link.
+      </p>
+      <p>
+        Everyone using <strong>the same link</strong> sees the same nickname. Different links get
+        independent names, even when you share with the same person.
+      </p>
+      <p>
+        Anyone granted access to the link can see this name; the initial nickname is not your
+        phone's identity and is not proof of ownership. Verify unfamiliar devices using the
+        four-letter comparison.
+      </p>
+    </HelpDialog>
   </div>
 </template>
 
@@ -225,10 +284,8 @@ import {
   LucideUsersRound as GroupIcon,
   LucideLockKeyhole as LockIcon,
 } from '@lucide/vue'
-import PrecisionHelpDialog from './PrecisionHelpDialog.vue'
-import SharingPrivacyDialog from './SharingPrivacyDialog.vue'
-import ShareNameHelpDialog from './ShareNameHelpDialog.vue'
-import CloseIcon from './icons/CloseIcon.vue'
+import HelpDialog from './HelpDialog.vue'
+import SheetShell from './SheetShell.vue'
 import type { LocationPrecision, ShareDraft, ShareDuration, ViewerCapacity } from '../shareDraft.ts'
 import { VERY_COARSE_RADIUS_METERS } from '../shareDraft.ts'
 
@@ -308,21 +365,28 @@ const viewerOptions: readonly { label: string; value: ViewerCapacity }[] = [
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 1.4rem;
-  height: 1.4rem;
-  margin-left: 0.3rem;
+  /* A 40 px touch target around the compact circle; negative margins keep the layout. */
+  width: 2.5rem;
+  height: 2.5rem;
+  position: relative;
+  margin: -0.55rem -0.55rem -0.55rem -0.25rem;
   padding: 0;
-  border: 1px solid var(--border);
+  border: 0;
   border-radius: 50%;
-  background: var(--control-fill);
+  background: transparent;
   color: var(--muted);
   vertical-align: middle;
   cursor: pointer;
 }
 
 .precision-help svg {
+  box-sizing: content-box;
   width: 0.95rem;
   height: 0.95rem;
+  padding: 0.2rem;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--control-fill);
 }
 
 .precision-help:focus-visible {
