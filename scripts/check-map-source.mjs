@@ -9,7 +9,9 @@ export const probeMapSource = async (url, origin, request = fetch) => {
     headers: { range: 'bytes=0-126', origin },
     credentials: 'omit',
     redirect: 'error',
-    signal: AbortSignal.timeout(15_000),
+    // Cold object-storage ranges have been observed near 15 s; leave headroom
+    // while keeping the probe fail-fast relative to screenshot capture.
+    signal: AbortSignal.timeout(30_000),
   })
   try {
     if (response.status !== 206) {

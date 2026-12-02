@@ -8,7 +8,8 @@ import { openPeerFilter, openShareCreator } from './fixtures/peer-navigation.ts'
 
 const capture = async (page: Page, name: string): Promise<void> => {
   await expect(page.locator('.location-map')).toHaveAttribute('data-rendered', 'true', {
-    timeout: 60_000,
+    // The production PMTiles archive can be cold and slow on its first ranges.
+    timeout: 120_000,
   })
   await page.waitForLoadState('networkidle')
   await expect(page.locator('.maplibregl-canvas')).toBeVisible()
@@ -26,7 +27,7 @@ test('capture welcome, sharing choices, and two fictional followed locations, wi
   page,
   baseURL,
 }) => {
-  test.setTimeout(120_000)
+  test.setTimeout(360_000)
   if (!baseURL) throw new Error('Screenshots require the local app and relay.')
   await mkdir('.screenshots', { recursive: true })
   await page.goto('/')

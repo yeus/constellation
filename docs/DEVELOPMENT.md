@@ -44,7 +44,9 @@ Node versions. For targeted browser testing, use `yarn test:e2e`.
 After immutable dependency installation, full preflight runs `yarn check:map-source` to check the configured
 public PMTiles archive (anonymous 127-byte HTTP range, v3 signature, browser
 CORS). An unavailable source fails fast; `yarn ci:quick` remains independent
-of that deployment check. For the Android managed runner, normal x86_64
+of that deployment check. GitHub's screenshot jobs run the same probe before
+capturing release images, so a broken or unreachable basemap fails with a clear
+error instead of a screenshot timeout. For the Android managed runner, normal x86_64
 debug and local-relay test APKs are retained in `src-tauri/target/` outside
 the web output directory. The normal debug build still copies its APK to
 `dist/` for distribution. `--skip-build` requires the matching retained

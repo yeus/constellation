@@ -32,6 +32,19 @@ test('screenshots are previews in CI and required image assets in releases', () 
   assert.match(publisher(), /image\/png/)
 })
 
+test('screenshot jobs verify the public basemap source before capture', () => {
+  for (const workflow of [ci(), release()]) {
+    const start = workflow.indexOf('  screenshots:')
+    const job = workflow.slice(start, start + 2000)
+    const sourceCheck = job.indexOf('corepack yarn check:map-source')
+    const capture = job.indexOf('corepack yarn screenshots')
+    assert.ok(start !== -1, 'workflow must define a screenshots job')
+    assert.ok(sourceCheck !== -1, 'screenshots must verify the public basemap source')
+    assert.ok(capture !== -1, 'screenshots must capture the app')
+    assert.ok(sourceCheck < capture, 'basemap source must be verified before capture')
+  }
+})
+
 test('GitHub Actions owns quality, browser regression, and Pages deployment', () => {
   assert.equal(fs.existsSync('.gitlab-ci.yml'), false)
 

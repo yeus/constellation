@@ -217,6 +217,9 @@ jobs:
       - name: Install dependencies
         run: corepack yarn install --immutable
 
+      - name: Check basemap source
+        run: corepack yarn check:map-source
+
       - name: Capture screenshots
         run: corepack yarn screenshots
 
