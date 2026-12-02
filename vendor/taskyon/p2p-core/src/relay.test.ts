@@ -9,10 +9,14 @@ import { disable } from '@libp2p/logger'
 import { tcp } from '@libp2p/tcp'
 import { createLibp2p } from 'libp2p'
 
-import { startRelayLibp2p } from './relay.ts'
+import {
+  relayConnectionMonitorFromInterval,
+  resolveRelayStartOptions,
+  startRelayLibp2p,
+} from './relay.ts'
 
 for (const lifetime of [undefined, 1_000]) {
-  test(
+  void test(
     lifetime === undefined
       ? 'relay retains the effective two-hour default lifetime'
       : 'configured relay reservation expiry releases a slot after a client stops',
@@ -56,3 +60,20 @@ for (const lifetime of [undefined, 1_000]) {
     },
   )
 }
+
+void test('relay keeps the libp2p ping default unless an operator sets an interval', () => {
+  assert.equal(resolveRelayStartOptions({}).connectionMonitor, undefined)
+  assert.equal(relayConnectionMonitorFromInterval(undefined), undefined)
+  assert.equal(relayConnectionMonitorFromInterval(''), undefined)
+  const monitor = relayConnectionMonitorFromInterval('60000')
+  assert.deepEqual(monitor, { pingInterval: 60_000 })
+  assert.deepEqual(resolveRelayStartOptions({ connectionMonitor: monitor }).connectionMonitor, {
+    pingInterval: 60_000,
+  })
+})
+
+void test('relay rejects a malformed ping interval at startup', () => {
+  for (const value of ['0', '-5', '10.5', 'sixty', '1e3']) {
+    assert.throws(() => relayConnectionMonitorFromInterval(value), /ping interval/i, value)
+  }
+})

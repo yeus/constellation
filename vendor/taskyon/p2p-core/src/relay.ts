@@ -3,11 +3,10 @@ import { yamux } from '@chainsafe/libp2p-yamux'
 import { autoNAT } from '@libp2p/autonat'
 import { circuitRelayServer } from '@libp2p/circuit-relay-v2'
 import { identify } from '@libp2p/identify'
-import { enable } from '@libp2p/logger'
 import { ping } from '@libp2p/ping'
 import { tcp } from '@libp2p/tcp'
 import { webSockets } from '@libp2p/websockets'
-import { createLibp2p, type Libp2p } from 'libp2p'
+import { createLibp2p, type ConnectionMonitorInit, type Libp2p } from 'libp2p'
 import { PUBSUB_PEER_DISCOVERY, TOPIC_ROUTER_PROTOCOL } from './constants'
 import { topicRouter, type TopicRouterService } from './topic-router'
 
@@ -48,6 +47,8 @@ export type RelayStartOptions = {
   maxIncomingPendingConnections?: number
   inboundConnectionTimeoutMs?: number
   autoNatPollMs?: number
+  /** Omit to keep libp2p's default 10 s ping on every relay connection. */
+  connectionMonitor?: ConnectionMonitorInit
 }
 
 type RelayLibp2pNode = Libp2p & {
@@ -67,6 +68,7 @@ type ResolvedRelayStartOptions = {
   maxIncomingPendingConnections: number
   inboundConnectionTimeoutMs: number
   autoNatPollMs: number
+  connectionMonitor?: ConnectionMonitorInit
 }
 
 export const createStdoutLogger = (name: string) => {
@@ -78,20 +80,18 @@ export const createStdoutLogger = (name: string) => {
   }
 }
 
-function describeRelayConnection(connection: RelayConnectionLike | undefined | null) {
+// Public relay logs intentionally omit peer IDs, connection IDs, addresses and
+// precise timestamps associated with individual peers. Network-level abuse
+// controls still inspect source hosts in memory, not in routine diagnostic logs.
+export function describeRelayConnection(connection: RelayConnectionLike | undefined | null) {
   if (connection == null) return null
-
   return {
-    id: connection.id,
     direction: connection.direction,
     status: connection.status,
-    remotePeer: connection.remotePeer?.toString?.(),
-    remoteAddr: connection.remoteAddr?.toString?.(),
-    timeline: connection.timeline,
   }
 }
 
-function resolveRelayStartOptions(opts: RelayStartOptions): ResolvedRelayStartOptions {
+export function resolveRelayStartOptions(opts: RelayStartOptions): ResolvedRelayStartOptions {
   return {
     logName: opts.logName ?? 'relay',
     listenAddrs: opts.listenAddrs ?? ['/ip4/0.0.0.0/tcp/9111/ws', '/ip4/0.0.0.0/tcp/9112'],
@@ -104,7 +104,22 @@ function resolveRelayStartOptions(opts: RelayStartOptions): ResolvedRelayStartOp
     maxIncomingPendingConnections: opts.maxIncomingPendingConnections ?? 50,
     inboundConnectionTimeoutMs: opts.inboundConnectionTimeoutMs ?? 60_000,
     autoNatPollMs: opts.autoNatPollMs ?? 30_000,
+    ...(opts.connectionMonitor ? { connectionMonitor: opts.connectionMonitor } : {}),
   }
+}
+
+/**
+ * Parse an operator-supplied ping interval in milliseconds. An empty value keeps the libp2p
+ * default; a malformed value fails startup instead of silently pinging at another rate.
+ */
+export function relayConnectionMonitorFromInterval(
+  value: string | undefined,
+): ConnectionMonitorInit | undefined {
+  if (value === undefined || value === '') return undefined
+  if (!/^[1-9]\d*$/.test(value)) {
+    throw new Error(`Relay ping interval must be a positive whole number of milliseconds: ${value}`)
+  }
+  return { pingInterval: Number(value) }
 }
 
 function extractRemoteHost(maConn: RelayConnectionLike): string | null {
@@ -153,12 +168,8 @@ function registerRelayLifecycleLogging(
   libp2p: RelayLibp2pNode,
   log: ReturnType<typeof createStdoutLogger>,
 ) {
-  libp2p.addEventListener('peer:connect', (evt: { detail?: { toString?: () => string } }) => {
-    log.info(`Peer connected: ${evt?.detail?.toString?.() ?? 'unknown'}`)
-  })
-  libp2p.addEventListener('peer:disconnect', (evt: { detail?: { toString?: () => string } }) => {
-    log.info(`Peer disconnected: ${evt?.detail?.toString?.() ?? 'unknown'}`)
-  })
+  libp2p.addEventListener('peer:connect', () => log.info('Peer connected'))
+  libp2p.addEventListener('peer:disconnect', () => log.info('Peer disconnected'))
   libp2p.addEventListener('connection:open', (evt: RelayConnectionEventLike) => {
     log.info(`Connection opened: ${JSON.stringify(describeRelayConnection(evt.detail))}`)
   })
@@ -215,9 +226,11 @@ export async function startRelayLibp2p(opts: RelayStartOptions = {}): Promise<Li
     maxIncomingPendingConnections,
     inboundConnectionTimeoutMs,
     autoNatPollMs,
+    connectionMonitor,
   } = resolveRelayStartOptions(opts)
 
-  enable('libp2p:*')
+  // Do not globally enable verbose libp2p diagnostics on a public relay: they
+  // may include remote network addresses and peer-identifying metadata.
 
   const log = createStdoutLogger(logName)
   const bannedIPs = new Set<string>()
@@ -237,8 +250,9 @@ export async function startRelayLibp2p(opts: RelayStartOptions = {}): Promise<Li
           log.warn('Inbound connect attempt from unknown host (allowing)')
           return false
         }
-        log.warn(`Inbound connect attempt from ${host}`)
-        return bannedIPs.has(host)
+        const denied = bannedIPs.has(host)
+        if (denied) log.warn('Blocked inbound connection')
+        return denied
       },
     },
     services: {
@@ -263,13 +277,20 @@ export async function startRelayLibp2p(opts: RelayStartOptions = {}): Promise<Li
       maxIncomingPendingConnections,
       inboundConnectionTimeout: inboundConnectionTimeoutMs,
     },
+    ...(connectionMonitor ? { connectionMonitor } : {}),
   } as unknown as Parameters<typeof createLibp2p>[0])) as RelayLibp2pNode
 
   registerRelayLifecycleLogging(libp2p, log)
 
   log.info(`Topic router ready on discovery topic ${PUBSUB_PEER_DISCOVERY}`)
-  const polling = startAutoNatPolling(libp2p, log, autoNatPollMs)
-  libp2p.addEventListener('stop', () => clearInterval(polling), { once: true })
+  const autoNatPoll = startAutoNatPolling(libp2p, log, autoNatPollMs)
+  // The poll interval owns a repeating timer. Clear it when the relay stops so
+  // an embedded relay never keeps its host process alive.
+  const stopRelay = libp2p.stop.bind(libp2p)
+  libp2p.stop = async () => {
+    clearInterval(autoNatPoll)
+    await stopRelay()
+  }
   logRelayReady(log, libp2p)
 
   return libp2p

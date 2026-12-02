@@ -3,7 +3,7 @@ import test from 'node:test'
 
 import { streamToDuplex, type Libp2pStreamLike } from './stream.ts'
 
-test('backpressure waits for drain without resending accepted bytes', async () => {
+void test('backpressure waits for drain without resending accepted bytes', async () => {
   const events: string[] = []
   const stream: Libp2pStreamLike = {
     async *[Symbol.asyncIterator]() {},
@@ -11,11 +11,13 @@ test('backpressure waits for drain without resending accepted bytes', async () =
       events.push(`send:${new TextDecoder().decode(bytes.subarray())}`)
       return events.length !== 1
     },
-    onDrain: async () => {
+    onDrain: () => {
       events.push('drain')
+      return Promise.resolve()
     },
-    close: async () => {
+    close: () => {
       events.push('close')
+      return Promise.resolve()
     },
   }
   const chunks = [new TextEncoder().encode('first'), new TextEncoder().encode('last')]

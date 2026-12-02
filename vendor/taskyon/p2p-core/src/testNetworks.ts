@@ -11,7 +11,7 @@ export const headlessBrowserDiscoveryTestNetwork: P2pTestNetworkFixture = {
   name: 'Headless Discovery Test',
   description:
     'Shared discovery test network used by the browser playground and the headless diagnostics harness.',
-  relayAddrs: ['/dns4/relay.taskyon.space/tcp/443/wss'],
+  relayAddrs: [],
   subnetworkSecret: 'taskyon-headless-browser-discovery-v1',
 }
 

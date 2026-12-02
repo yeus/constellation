@@ -1060,6 +1060,92 @@ export function mergeFrpProtocols<
   }
 }
 
+export function composeFrpProtocols<
+  const TParts extends readonly FrpProtocolDefinition<
+    Record<string, unknown>,
+    Record<string, unknown>,
+    z.ZodType | undefined
+  >[],
+  const TEnvelope extends z.ZodType | undefined = undefined,
+>(definition: {
+  id: string
+  version: string
+  parts: TParts
+  envelope?: TEnvelope
+}): FrpProtocolDefinition<Record<string, unknown>, Record<string, unknown>, TEnvelope> {
+  const commands: Record<string, RuntimeRpcDefinition> = {}
+  const streams: Record<string, Record<string, RuntimeProtocolMessageDefinition>> = {}
+  for (const part of definition.parts) {
+    for (const [name, command] of Object.entries(part.commands)) {
+      if (Object.hasOwn(commands, name))
+        throw new Error(`Duplicate peer protocol command "${name}".`)
+      commands[name] = command as RuntimeRpcDefinition
+    }
+    for (const [name, messages] of Object.entries(part.streams)) {
+      if (Object.hasOwn(streams, name)) throw new Error(`Duplicate peer protocol stream "${name}".`)
+      streams[name] = messages as Record<string, RuntimeProtocolMessageDefinition>
+    }
+  }
+  return {
+    id: definition.id,
+    version: definition.version,
+    envelope: definition.envelope as TEnvelope,
+    commands: commands as Record<string, unknown>,
+    streams: streams as Record<string, unknown>,
+    message: createProtocolMessageSchema({
+      envelope: definition.envelope,
+      commands,
+      streams,
+    }),
+  }
+}
+
+/** Select a named subset of an existing protocol without redefining its schemas. */
+export function createFrpProtocolView<
+  const TProtocol extends FrpProtocolDefinition<
+    Record<string, unknown>,
+    Record<string, unknown>,
+    z.ZodType | undefined
+  >,
+  const TCommandNames extends readonly (keyof TProtocol['commands'] & string)[] = [],
+  const TStreamNames extends readonly (keyof TProtocol['streams'] & string)[] = [],
+>(definition: {
+  protocol: TProtocol
+  commands?: TCommandNames
+  streams?: TStreamNames
+  id?: string
+  version?: string
+  envelope?: TProtocol['envelope']
+}): FrpProtocolDefinition<
+  Pick<TProtocol['commands'], TCommandNames[number]>,
+  Pick<TProtocol['streams'], TStreamNames[number]>,
+  TProtocol['envelope']
+> {
+  const commands: Record<string, RuntimeRpcDefinition> = {}
+  for (const name of definition.commands ?? []) {
+    const command = definition.protocol.commands[name]
+    if (command === undefined)
+      throw new Error(`Unknown peer protocol command view entry "${name}".`)
+    commands[name] = command as RuntimeRpcDefinition
+  }
+  const streams: Record<string, Record<string, RuntimeProtocolMessageDefinition>> = {}
+  for (const name of definition.streams ?? []) {
+    const messages = definition.protocol.streams[name]
+    if (messages === undefined)
+      throw new Error(`Unknown peer protocol stream view entry "${name}".`)
+    streams[name] = messages as Record<string, RuntimeProtocolMessageDefinition>
+  }
+  const envelope = definition.envelope ?? definition.protocol.envelope
+  return {
+    id: definition.id ?? definition.protocol.id,
+    version: definition.version ?? definition.protocol.version,
+    envelope,
+    commands: commands as Pick<TProtocol['commands'], TCommandNames[number]>,
+    streams: streams as Pick<TProtocol['streams'], TStreamNames[number]>,
+    message: createProtocolMessageSchema({ envelope, commands, streams }),
+  }
+}
+
 export const createProtocolPort = <
   TProtocol extends FrpProtocolDefinition<
     Record<string, unknown>,
@@ -1097,15 +1183,18 @@ const createRuntimePortRpcClient = <Tx, Rx>(
       await options.beforeRequest?.({ command: definition.name, args })
     }
     const requestId = createRequestId(definition.name)
-    const request = definition.createRequest(args, requestId)
+    // timeoutMs/signal are local RPC controls, not authenticated wire data.
+    // Strict schemas must not see either field during request validation.
+    const { timeoutMs, signal, ...payload } = args
+    const request = definition.createRequest(payload, requestId)
     const portRequest = request as Tx
     const createCancelRequest = definition.createCancelRequest
     return await createStreamRpcRequest<Tx, { requestId: string }, unknown, never, Rx>({
       port,
       request: portRequest,
       requestId,
-      timeoutMs: args.timeoutMs ?? definition.defaultTimeoutMs ?? 30_000,
-      signal: args.signal,
+      timeoutMs: timeoutMs ?? definition.defaultTimeoutMs ?? 30_000,
+      signal,
       createCancelRequest: createCancelRequest
         ? (reason) => createCancelRequest(request, reason) as Tx
         : undefined,
@@ -1197,8 +1286,12 @@ export function createPortClient(
   >,
   options: PortClientOptions = {},
 ): unknown {
+  // A client-local timestamp/counter collides when several scoped clients share
+  // one FRP port (e.g. parallel encrypted namespaces). Replies could then be
+  // delivered to the wrong caller, violating authenticated storage identity.
+  const clientId = crypto.randomUUID()
   let requestCounter = 0
-  const createRequestId = (name: string) => `${name}-${Date.now()}-${requestCounter++}`
+  const createRequestId = (name: string) => `${name}-${clientId}-${requestCounter++}`
 
   if (protocol) {
     const client: Record<string, unknown> = {}
@@ -1291,6 +1384,167 @@ export function createPortServer<
     if (knownMessageDefinitions.some((definition) => definition.safeParse(raw).success)) return
     options.onUnknownMessage?.(raw)
   })
+}
+
+export type PeerEndpointPolicy = {
+  /** Synchronous receiver admission, evaluated before any FRP handler. */
+  admit: (frame: unknown, frameBytes: number) => void
+}
+
+export type PeerEndpointCloseResult =
+  | { reason: 'local' | 'remote' }
+  | { reason: 'error'; error: Error }
+
+export type PeerEndpointTransport<T> = {
+  port: Port<T, T>
+  closed: Promise<PeerEndpointCloseResult>
+  close: () => Promise<void>
+  closeAfterFlush: () => Promise<void>
+}
+
+export type PeerEndpoint<
+  TProtocol extends FrpProtocolDefinition<
+    Record<string, unknown>,
+    Record<string, unknown>,
+    z.ZodType | undefined
+  >,
+> = {
+  /** Command requests/responses only; attach createPortServer or createPortClient. */
+  commands: Port<ProtocolMessage<TProtocol>, ProtocolMessage<TProtocol>>
+  /** Stream messages only; attach a typed executor, publisher or receiver. */
+  streams: Port<ProtocolMessage<TProtocol>, ProtocolMessage<TProtocol>>
+  transport: PeerEndpointTransport<ProtocolMessage<TProtocol>>
+  stop: () => void
+  close: () => Promise<void>
+  closeAfterFlush: () => Promise<void>
+  closed: Promise<PeerEndpointCloseResult>
+}
+
+const matchesCommandMessage = (
+  protocol: FrpProtocolDefinition<
+    Record<string, unknown>,
+    Record<string, unknown>,
+    z.ZodType | undefined
+  >,
+  frame: unknown,
+) =>
+  Object.values(protocol.commands as Record<string, RuntimeRpcDefinition>).some(
+    (definition) =>
+      definition.request.safeParse(frame).success || definition.response.safeParse(frame).success,
+  )
+
+const matchesStreamMessage = (
+  protocol: FrpProtocolDefinition<
+    Record<string, unknown>,
+    Record<string, unknown>,
+    z.ZodType | undefined
+  >,
+  frame: unknown,
+) =>
+  Object.values(
+    protocol.streams as Record<string, Record<string, RuntimeProtocolMessageDefinition>>,
+  ).some((messages) =>
+    Object.values(messages).some((definition) => definition.safeParse(frame).success),
+  )
+
+const isCommandResponse = (
+  protocol: FrpProtocolDefinition<
+    Record<string, unknown>,
+    Record<string, unknown>,
+    z.ZodType | undefined
+  >,
+  frame: unknown,
+) =>
+  Object.values(protocol.commands as Record<string, RuntimeRpcDefinition>).some(
+    (definition) => definition.response.safeParse(frame).success,
+  )
+
+/**
+ * Compose one explicit peer endpoint around a transport and protocol definition.
+ * The transport admission policy is the only pre-dispatch gate. This helper routes
+ * command messages to `commands` and stream messages to `streams`; unknown frames
+ * fail closed. It intentionally does not expose protocols automatically.
+ */
+export function createPeerEndpoint<
+  TProtocol extends FrpProtocolDefinition<
+    Record<string, unknown>,
+    Record<string, unknown>,
+    z.ZodType | undefined
+  >,
+>(options: {
+  protocol: TProtocol
+  policy: PeerEndpointPolicy
+  /** The factory MUST install `admit` before any frame dispatch. */
+  createTransport: (
+    admit: (frame: unknown, frameBytes: number) => void,
+  ) => PeerEndpointTransport<ProtocolMessage<TProtocol>>
+  onUnknownMessage?: (message: unknown) => void
+  /** Close after the first command response, for one-request owner endpoints. */
+  oneShot?: boolean
+}): PeerEndpoint<TProtocol> {
+  const commandChannel = createDuplexChannel<
+    ProtocolMessage<TProtocol>,
+    ProtocolMessage<TProtocol>
+  >()
+  const streamChannel = createDuplexChannel<
+    ProtocolMessage<TProtocol>,
+    ProtocolMessage<TProtocol>
+  >()
+  const transport = options.createTransport(options.policy.admit)
+  let stopped = false
+  let closing = false
+  const stop = () => {
+    if (stopped) return
+    stopped = true
+    unsubscribeIncoming()
+    unsubscribeCommandOutgoing()
+    unsubscribeStreamOutgoing()
+  }
+  const close = async () => {
+    stop()
+    await transport.close()
+  }
+  const closeAfterFlush = async () => {
+    stop()
+    await transport.closeAfterFlush()
+  }
+  const closeFailClosed = () => {
+    if (closing) return
+    closing = true
+    void closeAfterFlush().catch(() => undefined)
+  }
+  const unsubscribeIncoming = transport.port.receive((frame) => {
+    if (stopped) return
+    if (matchesCommandMessage(options.protocol, frame)) {
+      commandChannel.y.send(frame)
+      return
+    }
+    if (matchesStreamMessage(options.protocol, frame)) {
+      streamChannel.y.send(frame)
+      return
+    }
+    options.onUnknownMessage?.(frame)
+    closeFailClosed()
+  })
+  const unsubscribeCommandOutgoing = commandChannel.y.receive((frame) => {
+    if (stopped) return
+    transport.port.send(frame)
+    if (options.oneShot && isCommandResponse(options.protocol, frame)) closeFailClosed()
+  })
+  const unsubscribeStreamOutgoing = streamChannel.y.receive((frame) => {
+    if (stopped) return
+    transport.port.send(frame)
+  })
+  void transport.closed.then(() => stop())
+  return {
+    commands: commandChannel.x,
+    streams: streamChannel.x,
+    transport,
+    stop,
+    close,
+    closeAfterFlush,
+    closed: transport.closed,
+  }
 }
 
 export function createStreamRpcRequest<

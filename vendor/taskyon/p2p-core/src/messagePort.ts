@@ -39,6 +39,9 @@ export function createLibp2pMessagePort<TSend, TReceive>(
   stream: Libp2pStreamLike,
   codec: Libp2pMessageCodec<TSend, TReceive>,
   limits: { maxMessageBytes: number; maxPendingMessages: number },
+  connectionLost?: AbortSignal,
+  /** Authenticated receiver admission, evaluated before FRP handler dispatch. */
+  admitReceived?: (value: TReceive, frameBytes: number) => void,
 ): Libp2pMessagePort<TSend, TReceive> {
   if (!Number.isSafeInteger(limits.maxMessageBytes) || limits.maxMessageBytes < 1) {
     throw new RangeError('maxMessageBytes must be a positive safe integer.')
@@ -47,7 +50,16 @@ export function createLibp2pMessagePort<TSend, TReceive>(
     throw new RangeError('maxPendingMessages must be a positive safe integer.')
   }
 
-  const framed = lpStream(streamToDuplex(stream), { maxDataLength: limits.maxMessageBytes })
+  // it-byte-stream acknowledges its enqueue, *not* completion of libp2p
+  // send/onDrain. Match each framed write with its actual sink completion.
+  const outgoingAcks: Array<(drained: boolean) => void> = []
+  const framed = lpStream(
+    streamToDuplex(stream, {
+      onChunkDrained: () => outgoingAcks.shift()?.(true),
+      onSinkError: (error) => fail(error),
+    }),
+    { maxDataLength: limits.maxMessageBytes },
+  )
   const { x: port, y: transportPort } = createDuplexChannel<TSend, TReceive>()
   const pending: Uint8Array[] = []
   let writing = false
@@ -63,7 +75,9 @@ export function createLibp2pMessagePort<TSend, TReceive>(
     if (finished) return
     finished = true
     pending.length = 0
+    outgoingAcks.splice(0).forEach((resolve) => resolve(false))
     unsubscribeOutgoing()
+    connectionLost?.removeEventListener('abort', onPeerLost)
     idleWaiters.forEach((resolve) => resolve())
     resolveClosed(result)
   }
@@ -74,6 +88,11 @@ export function createLibp2pMessagePort<TSend, TReceive>(
     } catch {
       // A concurrent remote close is already represented by `closed`.
     }
+  }
+
+  const onPeerLost = () => {
+    finish({ reason: 'remote' })
+    void closeStream()
   }
 
   const fail = (error: unknown) => {
@@ -87,7 +106,12 @@ export function createLibp2pMessagePort<TSend, TReceive>(
     try {
       while (!finished && pending.length > 0) {
         const next = pending.shift()
-        if (next) await framed.write(next)
+        if (next) {
+          const sent = new Promise<boolean>((resolve) => outgoingAcks.push(resolve))
+          await framed.write(next)
+          if (!(await sent) && !finished)
+            throw new Error('Peer stream closed before the queued frame drained')
+        }
       }
     } catch (error) {
       if (!finished) fail(error)
@@ -129,11 +153,16 @@ export function createLibp2pMessagePort<TSend, TReceive>(
     }
   })
 
+  connectionLost?.addEventListener('abort', onPeerLost, { once: true })
+  if (connectionLost?.aborted) onPeerLost()
+
   void (async () => {
     try {
       while (!finished) {
         const frame = await framed.read()
-        transportPort.send(codec.decode(frame.subarray()))
+        const received = codec.decode(frame.subarray())
+        admitReceived?.(received, frame.byteLength)
+        if (!finished) transportPort.send(received)
       }
     } catch (error) {
       if (!finished) {
@@ -153,7 +182,12 @@ export function createLibp2pMessagePort<TSend, TReceive>(
     },
     closeAfterFlush: async () => {
       await waitForPendingWrites()
-      if (finished) return
+      if (finished) throw new Error('Peer stream closed before outgoing frames drained')
+      if (writing || pending.length > 0 || outgoingAcks.length > 0) {
+        const error = new Error('Peer message flush timed out before the stream drained')
+        fail(error)
+        throw error
+      }
       finish({ reason: 'local' })
       await closeStream()
     },

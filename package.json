@@ -13,8 +13,7 @@
   },
   "resolutions": {
     "minimatch@npm:^10.2.2": "npm:11.0.1",
-    "esbuild@npm:^0.27.0": "npm:0.28.2",
-    "zod@npm:4.1.8": "npm:4.6.6"
+    "esbuild@npm:^0.27.0": "npm:0.28.2"
   },
   "scripts": {
     "ci:quick": "node scripts/ci-preflight.mjs quick",
@@ -62,8 +61,8 @@
     "screenshots": "yarn build:vendor && playwright test --config screenshots.config.ts"
   },
   "dependencies": {
-    "@libp2p/crypto": "5.1.23",
-    "@libp2p/interface": "3.3.0",
+    "@libp2p/crypto": "5.2.1",
+    "@libp2p/interface": "3.4.0",
     "@lucide/vue": "^1.50.0",
     "@multiformats/multiaddr": "13.0.3",
     "@protomaps/basemaps": "5.7.2",
@@ -80,7 +79,7 @@
     "qrcode": "1.5.4",
     "vue": "3.5.42",
     "vue-router": "4.0.12",
-    "zod": "4.6.6",
+    "zod": "4.6.7",
     "zxing-wasm": "3.1.5"
   },
   "devDependencies": {

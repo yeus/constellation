@@ -11,7 +11,10 @@ import { webSockets } from '@libp2p/websockets'
 import { webTransport } from '@libp2p/webtransport'
 import type { Multiaddr } from '@multiformats/multiaddr'
 import { multiaddr } from '@multiformats/multiaddr'
-import { createLibp2p, type ConnectionManagerInit, type Libp2p } from 'libp2p'
+
+export { multiaddr }
+import { createLibp2p, type ConnectionMonitorInit, type Libp2p } from 'libp2p'
+import { browserConnectionInit } from './browserConnectionPolicy'
 import weald from 'weald'
 import {
   PUBSUB_PEER_DISCOVERY,
@@ -19,15 +22,14 @@ import {
   TOPIC_ROUTER_PROTOCOL,
   getRelayDialFallbacks,
 } from './constants'
-import { deriveDiscoveryTokens, type DiscoverySecretInput } from './discovery'
+import {
+  discoveryAddressPinsPeer,
+  deriveDiscoveryTokens,
+  parseDiscoveryAnnouncement,
+  type DiscoverySecretInput,
+  type DiscoveryAnnouncement,
+} from './discovery'
 import { topicRouter, type TopicRouterService } from './topic-router'
-
-type DiscoveryAnnouncement = {
-  peerId: string
-  multiaddrs: string[]
-  publishedAt: number
-  subnetworkTokens: string[]
-}
 
 type BrowserConnectionLike = {
   id?: string
@@ -41,7 +43,7 @@ type BrowserConnectionLike = {
 export type BrowserPubsubMessage = {
   topic: string
   data: Uint8Array
-  from?: PeerId | string
+  from?: PeerId
   type?: 'signed' | 'unsigned'
   sequenceNumber?: bigint
 }
@@ -67,7 +69,6 @@ const DEBUG_NAMESPACES_KEY = 'debug'
 const DEFAULT_BROWSER_LOG_NAMESPACES = 'p2p-core:*,libp2p:*,-libp2p:connection-manager:*,-*:trace'
 const VERBOSE_BROWSER_LOG_NAMESPACES = 'p2p-core:*,libp2p:*,-*:trace'
 const DISCOVERY_ANNOUNCEMENT_INTERVAL_MS = 10_000
-const BROWSER_CONNECTION_TIMEOUT_MS = 30_000
 let browserLoggerTransportPatched = false
 
 function describeError(error: unknown) {
@@ -118,14 +119,6 @@ function createDiscoveryAnnouncement(
 
 function encodeDiscoveryAnnouncement(announcement: DiscoveryAnnouncement): Uint8Array {
   return new TextEncoder().encode(JSON.stringify(announcement))
-}
-
-function parseDiscoveryAnnouncement(data: Uint8Array): DiscoveryAnnouncement | null {
-  try {
-    return JSON.parse(new TextDecoder().decode(data)) as DiscoveryAnnouncement
-  } catch {
-    return null
-  }
 }
 
 function publishDiscoveryAnnouncement(libp2p: BrowserLibp2pNode, subnetworkTokens: string[]) {
@@ -216,7 +209,17 @@ function registerPeerDiscoverySubscription(
       return
     }
 
-    const multiaddrs = announcement.multiaddrs.map((addr) => multiaddr(addr))
+    // Unverified gossip may describe arbitrary addresses. Never dial unless the
+    // multiaddr independently pins the claimed Noise peer identity.
+    const multiaddrs = announcement.multiaddrs.flatMap((addr) => {
+      try {
+        const parsed = multiaddr(addr)
+        return discoveryAddressPinsPeer(parsed, announcement.peerId) ? [parsed] : []
+      } catch {
+        return []
+      }
+    })
+    if (!multiaddrs.length) return
     log(
       'peer discovered %o',
       multiaddrs.map((addr) => addr.toString()),
@@ -284,8 +287,11 @@ export async function startBrowserLibp2p(
     logNamespaces?: string
     subnetworkSecrets?: DiscoverySecretInput[]
     privateKey?: PrivateKey
-    discovery?: 'public' | 'disabled'
     relayAddrs?: string[]
+    /** Private links do not publish discovery announcements or dial gossip peers. */
+    publicDiscovery?: boolean
+    /** Omitted keeps libp2p's defaults (10 s liveness ping on every connection). */
+    connectionMonitor?: ConnectionMonitorInit
   } = {},
 ): Promise<BrowserLibp2pNode> {
   const {
@@ -293,8 +299,9 @@ export async function startBrowserLibp2p(
     logNamespaces,
     subnetworkSecrets = [],
     privateKey,
-    discovery = 'public',
     relayAddrs,
+    publicDiscovery = true,
+    connectionMonitor,
   } = opts
   const namespaces =
     logNamespaces ?? getStoredBrowserLogNamespaces() ?? DEFAULT_BROWSER_LOG_NAMESPACES
@@ -302,33 +309,27 @@ export async function startBrowserLibp2p(
   enable(namespaces)
   log('libp2p logger namespaces active: %s', namespaces)
   const subnetworkTokens = new Set(
-    discovery === 'public' ? await deriveDiscoveryTokens(subnetworkSecrets) : [],
+    publicDiscovery ? await deriveDiscoveryTokens(subnetworkSecrets) : [],
   )
 
-  const relayListenAddrs: string[] = []
-  log('starting libp2p with relayListenAddrs: %o', relayListenAddrs)
+  log('starting libp2p with relayAddrs: %o', relayAddrs)
 
   const libp2p = (await createLibp2p({
     privateKey,
     addresses: {
-      listen: ['/webrtc', ...relayListenAddrs],
+      listen: ['/webrtc'],
     },
     transports: [webTransport(), webSockets(), webRTC(), webRTCDirect(), circuitRelayTransport()],
     connectionEncrypters: [noise()],
     streamMuxers: [yamux()],
-    // Relayed SDP/ICE negotiation needs a larger budget than the TCP defaults.
-    connectionManager: {
-      dialTimeout: BROWSER_CONNECTION_TIMEOUT_MS,
-      addressDialTimeout: BROWSER_CONNECTION_TIMEOUT_MS,
-      inboundUpgradeTimeout: BROWSER_CONNECTION_TIMEOUT_MS,
-    } satisfies ConnectionManagerInit,
+    ...browserConnectionInit(connectionMonitor),
     connectionGater: {
       denyDialMultiaddr: () => false,
     },
     services: {
       pubsub: topicRouter({
         protocol: TOPIC_ROUTER_PROTOCOL,
-        ...(discovery === 'public' ? { discoveryTopic: PUBSUB_PEER_DISCOVERY } : {}),
+        ...(publicDiscovery ? { discoveryTopic: PUBSUB_PEER_DISCOVERY } : {}),
       }) as unknown,
       identify: identify(),
       ping: ping(),
@@ -336,24 +337,29 @@ export async function startBrowserLibp2p(
     },
   } as unknown as Parameters<typeof createLibp2p>[0])) as BrowserLibp2pNode
 
-  void dialRelayFallbacks(libp2p, relayAddrs ?? getRelayDialFallbacks())
-  if (discovery === 'disabled') return libp2p
-
   const publishSelfAnnouncement = publishDiscoveryAnnouncement(libp2p, [...subnetworkTokens])
-  const unregisterLifecycleLogging = registerBrowserLifecycleLogging(
-    libp2p,
-    publishSelfAnnouncement,
-  )
-  const unregisterDiscovery = registerPeerDiscoverySubscription(libp2p, subnetworkTokens)
+  const unregisterLifecycleLogging = publicDiscovery
+    ? registerBrowserLifecycleLogging(libp2p, publishSelfAnnouncement)
+    : () => undefined
+  const unregisterDiscovery = publicDiscovery
+    ? registerPeerDiscoverySubscription(libp2p, subnetworkTokens)
+    : () => undefined
 
-  void publishSelfAnnouncement()
-  const announcementTimer = setInterval(() => {
-    void publishSelfAnnouncement()
-  }, DISCOVERY_ANNOUNCEMENT_INTERVAL_MS)
+  // An explicitly supplied relay is expected to be usable immediately, so the
+  // caller can publish a reachable circuit address. Default fallbacks stay
+  // best-effort in the background.
+  if (relayAddrs !== undefined) await dialRelayFallbacks(libp2p, relayAddrs)
+  else void dialRelayFallbacks(libp2p, getRelayDialFallbacks())
+  if (publicDiscovery) void publishSelfAnnouncement()
+  const announcementTimer = publicDiscovery
+    ? setInterval(() => {
+        void publishSelfAnnouncement()
+      }, DISCOVERY_ANNOUNCEMENT_INTERVAL_MS)
+    : undefined
 
   const originalStop = libp2p.stop.bind(libp2p)
   libp2p.stop = async () => {
-    clearInterval(announcementTimer)
+    if (announcementTimer) clearInterval(announcementTimer)
     unregisterLifecycleLogging()
     unregisterDiscovery()
     await originalStop()
@@ -404,7 +410,10 @@ async function dialRelayFallbacks(libp2p: BrowserLibp2pNode, relayDialFallbacks:
     }
 
     try {
-      const addr = multiaddr(addrString)
+      // A configured relay may pin its peer id; dial the bare transport address
+      // and let identify supply the peer, which is what the relay supports.
+      const bare = addrString.replace(/\/p2p\/[A-Za-z0-9]+$/, '')
+      const addr = multiaddr(bare)
       log('startup relay dial attempt: %a', addr)
       log(
         'startup relay dial context: peerId=%s relay=%s selfAddrs=%o',
@@ -412,7 +421,7 @@ async function dialRelayFallbacks(libp2p: BrowserLibp2pNode, relayDialFallbacks:
         addrString,
         getNodeMultiaddrs(libp2p),
       )
-      const conn = await libp2p.dial(addr)
+      const conn = await libp2p.dial(addr, { signal: AbortSignal.timeout(10_000) })
       await ensureRelayReservation(libp2p, multiaddr(conn.remoteAddr.toString()))
       log('startup relay dial connected: %o', {
         addr: addrString,

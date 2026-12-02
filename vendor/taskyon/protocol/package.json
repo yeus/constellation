@@ -7,27 +7,33 @@
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
     },
     "./browser": {
       "types": "./dist/browser.d.ts",
-      "import": "./dist/browser.js"
+      "import": "./dist/browser.js",
+      "require": "./dist/browser.cjs"
     },
     "./remote-error": {
       "types": "./dist/remoteError.d.ts",
-      "import": "./dist/remoteError.js"
+      "import": "./dist/remoteError.js",
+      "require": "./dist/remoteError.cjs"
     },
     "./request-lifecycle": {
       "types": "./dist/requestLifecycle.d.ts",
-      "import": "./dist/requestLifecycle.js"
+      "import": "./dist/requestLifecycle.js",
+      "require": "./dist/requestLifecycle.cjs"
     },
     "./sensor": {
       "types": "./dist/sensor.d.ts",
-      "import": "./dist/sensor.js"
+      "import": "./dist/sensor.js",
+      "require": "./dist/sensor.cjs"
     },
     "./transport": {
       "types": "./dist/transport.d.ts",
-      "import": "./dist/transport.js"
+      "import": "./dist/transport.js",
+      "require": "./dist/transport.cjs"
     }
   },
   "files": [
@@ -39,7 +45,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "zod": "4.1.8"
+    "zod": "^4.1.8"
   },
   "devDependencies": {
     "tsup": "^8.5.0",

@@ -7,11 +7,7 @@ import {
   startBrowserLibp2p,
 } from './browser'
 import type { BrowserLibp2pNode } from './browser'
-import {
-  PRIMARY_RELAY_WS_MULTIADDR,
-  PUBSUB_PEER_DISCOVERY,
-  SUBNETWORK_PEER_DISCOVERY_EVENT,
-} from './constants'
+import { PUBSUB_PEER_DISCOVERY, SUBNETWORK_PEER_DISCOVERY_EVENT } from './constants'
 import { deriveDiscoveryTokens, deriveSubnetworkMessageTopic } from './discovery'
 import { createStream, type Stream, type Unsubscribe } from '@taskyon/protocol'
 import {
@@ -242,7 +238,7 @@ function makeSubnetwork(input?: Partial<ManagedSubnetwork>): ManagedSubnetwork {
     id: input?.id ?? crypto.randomUUID(),
     name: input?.name ?? 'Unnamed Network',
     secret: input?.secret ?? '',
-    relayAddrs: input?.relayAddrs ?? [PRIMARY_RELAY_WS_MULTIADDR],
+    relayAddrs: input?.relayAddrs ?? [],
     discoveryTokens: input?.discoveryTokens ?? [],
     messageTopic: input?.messageTopic ?? '',
   }
@@ -302,7 +298,7 @@ export function createP2pManager(options: CreateP2pManagerOptions = {}): P2pMana
     discoveredPeers: [],
     neighborHealth: [],
     activeSubnetworkId: headlessBrowserDiscoveryTestNetwork.id,
-    manualDialAddr: PRIMARY_RELAY_WS_MULTIADDR,
+    manualDialAddr: '',
     subnetworks: [
       makeSubnetwork({
         id: headlessBrowserDiscoveryTestNetwork.id,

@@ -1,24 +1,17 @@
-import type {
-  Connection,
-  PeerId,
-  Startable,
-  Stream,
-} from '@libp2p/interface'
+import type { Connection, PeerId, Startable, Stream } from '@libp2p/interface'
 import type { ConnectionManager, Registrar } from '@libp2p/interface-internal'
-import {
-  TypedEventEmitter,
-  serviceCapabilities,
-  serviceDependencies,
-} from '@libp2p/interface'
+import { TypedEventEmitter, serviceCapabilities, serviceDependencies } from '@libp2p/interface'
 import { prefixLogger } from '@libp2p/logger'
+import { peerIdFromString } from '@libp2p/peer-id'
 import { lpStream } from 'it-length-prefixed-stream'
 import { streamToDuplex } from './stream'
 
 export type TopicRouterMessageEvent = {
   topic: string
   data: Uint8Array
-  from: PeerId | string
-  type: 'signed'
+  from: PeerId
+  /** Unverified claimed publisher from relayed gossip; never proof of a signature. */
+  type: 'unsigned'
   sequenceNumber?: bigint
 }
 
@@ -80,6 +73,8 @@ const DEFAULT_PROTOCOL = '/taskyon/topic-router/1.0.0'
 const DEFAULT_SEEN_TTL_MS = 120_000
 const DEFAULT_MAX_HOPS = 6
 const log = prefixLogger('p2p-core').forComponent('topic-router')
+// Per-message routing chatter is opt-in; errors and lifecycle events stay in the normal log.
+const traceLog = prefixLogger('p2p-core:topic-router').forComponent('trace')
 
 function isIgnorableStreamCloseError(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error)
@@ -117,10 +112,63 @@ function encodeEnvelope(envelope: RouterEnvelope): Uint8Array {
   return new TextEncoder().encode(JSON.stringify(envelope))
 }
 
-function decodeEnvelope(bytes: Uint8Array): RouterEnvelope {
-  return JSON.parse(new TextDecoder().decode(bytes)) as RouterEnvelope
+const MAX_TOPIC_ROUTER_FRAME_BYTES = 256 * 1024
+const MAX_TOPIC_ROUTER_PAYLOAD_BYTES = 128 * 1024
+const MAX_TOPIC_ROUTER_TOPIC_LENGTH = 128
+const MAX_TOPIC_ROUTER_HOPS = 32
+
+const validTopic = (value: unknown): value is string =>
+  typeof value === 'string' && value.length > 0 && value.length <= MAX_TOPIC_ROUTER_TOPIC_LENGTH
+
+const validIdentity = (value: unknown): value is string =>
+  typeof value === 'string' && value.length > 0 && value.length <= 256
+
+const hasExactly = (value: Record<string, unknown>, keys: readonly string[]): boolean =>
+  Object.keys(value).length === keys.length && Object.keys(value).every((key) => keys.includes(key))
+
+/** Reject unbounded or forged-privilege envelopes before subscription/FRP handlers.
+ * The envelope 'from' is unverified relay metadata, never owner authentication. */
+export function decodeTopicRouterEnvelope(bytes: Uint8Array): RouterEnvelope {
+  if (
+    !(bytes instanceof Uint8Array) ||
+    bytes.byteLength < 1 ||
+    bytes.byteLength > MAX_TOPIC_ROUTER_FRAME_BYTES
+  )
+    throw new Error('Invalid bounded topic-router frame')
+  const parsed: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed))
+    throw new Error('Invalid topic-router envelope')
+  const value = parsed as Record<string, unknown>
+  if (value.version !== 1 || !validTopic(value.topic) || !validIdentity(value.from))
+    throw new Error('Invalid topic-router topic or origin label')
+  if (value.type === 'subscribe' || value.type === 'unsubscribe') {
+    if (!hasExactly(value, ['version', 'type', 'topic', 'from']))
+      throw new Error('Unexpected topic-router control fields')
+    return value as RouterEnvelope
+  }
+  if (
+    value.type !== 'broadcast' ||
+    !hasExactly(value, ['version', 'type', 'topic', 'from', 'msgId', 'hopsRemaining', 'data']) ||
+    !validIdentity(value.msgId) ||
+    !Number.isSafeInteger(value.hopsRemaining) ||
+    (value.hopsRemaining as number) < 0 ||
+    (value.hopsRemaining as number) > MAX_TOPIC_ROUTER_HOPS ||
+    typeof value.data !== 'string' ||
+    value.data.length > Math.ceil(MAX_TOPIC_ROUTER_PAYLOAD_BYTES / 3) * 4 ||
+    // A 4-character Base64 block can decode to 3 bytes; rounding up the
+    // encoded-length limit alone admits a 128 KiB + 1-byte payload.
+    (value.data.length / 4) * 3 -
+      (value.data.endsWith('==') ? 2 : value.data.endsWith('=') ? 1 : 0) >
+      MAX_TOPIC_ROUTER_PAYLOAD_BYTES ||
+    !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value.data)
+  )
+    throw new Error('Invalid bounded topic-router broadcast')
+  return value as RouterEnvelope
 }
 
+function decodeEnvelope(bytes: Uint8Array): RouterEnvelope {
+  return decodeTopicRouterEnvelope(bytes)
+}
 function createBroadcastEnvelope(
   peerId: PeerId,
   topic: string,
@@ -171,12 +219,38 @@ export class TopicRouter extends TypedEventEmitter<TopicRouterEvents> implements
   private pruneInterval?: ReturnType<typeof setInterval>
   private stopped = false
 
+  /** An untrusted peer may open a connection without ever subscribing.
+   * Keep discovery hints bounded; live peers can be recovered from libp2p. */
+  private rememberConnectedPeer(peer: PeerId): void {
+    const key = peer.toString()
+    this.connectedPeers.delete(key)
+    if (this.connectedPeers.size >= 1_024) {
+      const oldest = this.connectedPeers.keys().next().value
+      if (oldest !== undefined) this.connectedPeers.delete(oldest)
+    }
+    this.connectedPeers.set(key, peer)
+  }
+
   constructor(components: TopicRouterComponents, init: TopicRouterInit = {}) {
     super()
     this.components = components
     this.protocol = init.protocol ?? DEFAULT_PROTOCOL
     this.seenTtlMs = init.seenTtlMs ?? DEFAULT_SEEN_TTL_MS
     this.maxHops = init.maxHops ?? DEFAULT_MAX_HOPS
+    if (
+      !Number.isSafeInteger(this.maxHops) ||
+      this.maxHops < 0 ||
+      this.maxHops > MAX_TOPIC_ROUTER_HOPS
+    )
+      throw new Error('Invalid topic-router relay hop limit')
+    if (
+      !Number.isSafeInteger(this.seenTtlMs) ||
+      this.seenTtlMs < 1_000 ||
+      this.seenTtlMs > 24 * 60 * 60 * 1_000
+    )
+      throw new Error('Invalid topic-router replay TTL')
+    if (init.discoveryTopic !== undefined && !validTopic(init.discoveryTopic))
+      throw new Error('Invalid topic-router discovery topic')
     if (init.discoveryTopic != null) {
       this.discoveryTopic = init.discoveryTopic
     }
@@ -186,7 +260,7 @@ export class TopicRouter extends TypedEventEmitter<TopicRouterEvents> implements
     this.stopped = false
     this.topologyId = await this.components.registrar.register(this.protocol, {
       onConnect: (peerId) => {
-        this.connectedPeers.set(peerId.toString(), peerId)
+        this.rememberConnectedPeer(peerId)
         void this.syncPeer(peerId)
       },
       onDisconnect: (peerId) => {
@@ -206,9 +280,12 @@ export class TopicRouter extends TypedEventEmitter<TopicRouterEvents> implements
       this.localSubscriptions.add(this.discoveryTopic)
     }
 
-    this.pruneInterval = setInterval(() => {
-      this.pruneSeenMessages()
-    }, Math.max(5_000, Math.floor(this.seenTtlMs / 2)))
+    this.pruneInterval = setInterval(
+      () => {
+        this.pruneSeenMessages()
+      },
+      Math.max(5_000, Math.floor(this.seenTtlMs / 2)),
+    )
   }
 
   stop(): void {
@@ -223,7 +300,9 @@ export class TopicRouter extends TypedEventEmitter<TopicRouterEvents> implements
 
   subscribe(topic: string): void {
     if (this.stopped) return
+    if (!validTopic(topic)) throw new Error('Invalid topic-router subscription')
     if (this.localSubscriptions.has(topic)) return
+    if (this.localSubscriptions.size >= 128) throw new Error('Excessive topic-router subscriptions')
     this.localSubscriptions.add(topic)
     log('local subscribe topic=%s connectedPeers=%o', topic, [...this.connectedPeers.keys()])
     this.emitSubscriptionChange(topic)
@@ -237,6 +316,7 @@ export class TopicRouter extends TypedEventEmitter<TopicRouterEvents> implements
 
   unsubscribe(topic: string): void {
     if (this.stopped) return
+    if (!validTopic(topic)) throw new Error('Invalid topic-router topic')
     if (topic === this.discoveryTopic) return
     if (!this.localSubscriptions.delete(topic)) return
     log('local unsubscribe topic=%s connectedPeers=%o', topic, [...this.connectedPeers.keys()])
@@ -263,8 +343,14 @@ export class TopicRouter extends TypedEventEmitter<TopicRouterEvents> implements
     if (this.stopped) {
       return { recipients: [] }
     }
+    if (
+      !validTopic(topic) ||
+      !(data instanceof Uint8Array) ||
+      data.byteLength > MAX_TOPIC_ROUTER_PAYLOAD_BYTES
+    )
+      throw new Error('Invalid bounded topic-router publication')
     const msgId = this.createMessageId(topic, data)
-    this.seenMessages.set(msgId, Date.now())
+    this.rememberMessage(msgId)
 
     if (this.localSubscriptions.has(topic)) {
       this.dispatchEvent(
@@ -273,13 +359,13 @@ export class TopicRouter extends TypedEventEmitter<TopicRouterEvents> implements
             topic,
             data,
             from: this.components.peerId,
-            type: 'signed',
+            type: 'unsigned',
           },
         }),
       )
     }
 
-    log(
+    traceLog(
       'publish topic=%s bytes=%d local=%s recipients=%o',
       topic,
       data.byteLength,
@@ -296,10 +382,8 @@ export class TopicRouter extends TypedEventEmitter<TopicRouterEvents> implements
   }
 
   private async syncPeer(peerId: PeerId): Promise<void> {
-    const peerKey = peerId.toString()
-    if (!this.peerSubscriptions.has(peerKey)) {
-      this.peerSubscriptions.set(peerKey, new Set())
-    }
+    // Do not preallocate a remote subscription map for every discovered peer.
+    // Only an actual validated subscribe control creates subscription state.
 
     for (const topic of this.localSubscriptions) {
       await this.sendEnvelope(peerId, {
@@ -312,7 +396,7 @@ export class TopicRouter extends TypedEventEmitter<TopicRouterEvents> implements
   }
 
   private async handleIncomingStream(stream: Stream, connection: Connection): Promise<void> {
-    const io = lpStream(streamToDuplex(stream))
+    const io = lpStream(streamToDuplex(stream), { maxDataLength: MAX_TOPIC_ROUTER_FRAME_BYTES })
 
     try {
       const message = await io.read({ signal: AbortSignal.timeout(10_000) })
@@ -329,11 +413,11 @@ export class TopicRouter extends TypedEventEmitter<TopicRouterEvents> implements
 
   private async handleEnvelope(envelope: RouterEnvelope, sourcePeer: PeerId): Promise<void> {
     const sourceKey = sourcePeer.toString()
-    this.connectedPeers.set(sourceKey, sourcePeer)
+    this.rememberConnectedPeer(sourcePeer)
 
     switch (envelope.type) {
       case 'subscribe': {
-        this.updatePeerSubscription(sourceKey, envelope.topic, true)
+        if (!this.updatePeerSubscription(sourceKey, envelope.topic, true)) return
         log('remote subscribe peer=%s topic=%s', sourceKey, envelope.topic)
         this.emitSubscriptionChange(envelope.topic, sourcePeer)
         break
@@ -346,8 +430,8 @@ export class TopicRouter extends TypedEventEmitter<TopicRouterEvents> implements
       }
       case 'broadcast': {
         if (this.seenMessages.has(envelope.msgId)) return
-        this.seenMessages.set(envelope.msgId, Date.now())
-        log(
+        this.rememberMessage(envelope.msgId)
+        traceLog(
           'broadcast received topic=%s from=%s sourcePeer=%s hopsRemaining=%d local=%s forwardTargets=%o',
           envelope.topic,
           envelope.from,
@@ -359,15 +443,22 @@ export class TopicRouter extends TypedEventEmitter<TopicRouterEvents> implements
 
         const data = base64ToBytes(envelope.data)
         if (this.localSubscriptions.has(envelope.topic)) {
+          let sender: PeerId
+          try {
+            sender = peerIdFromString(envelope.from)
+          } catch {
+            log.error('broadcast ignored: invalid sender peer id %s', envelope.from)
+            break
+          }
           this.dispatchEvent(
             new CustomEvent('message', {
               detail: {
                 topic: envelope.topic,
                 data,
-                // Preserve the original sender across relay hops so higher-level
-                // protocols can attribute and validate messages correctly.
-                from: envelope.from,
-                type: 'signed',
+                // Relays can forge the claimed origin. Applications must use
+                // independent signatures for any privileged authority.
+                from: sender,
+                type: 'unsigned',
               },
             }),
           )
@@ -396,7 +487,9 @@ export class TopicRouter extends TypedEventEmitter<TopicRouterEvents> implements
     )
   }
 
-  private async broadcastControlMessage(envelope: Extract<RouterEnvelope, { type: 'subscribe' | 'unsubscribe' }>) {
+  private async broadcastControlMessage(
+    envelope: Extract<RouterEnvelope, { type: 'subscribe' | 'unsubscribe' }>,
+  ) {
     if (this.stopped) return
     await this.forwardEnvelope(envelope, this.getPropagationTargets())
   }
@@ -409,6 +502,18 @@ export class TopicRouter extends TypedEventEmitter<TopicRouterEvents> implements
       if (sent) delivered.push(peerId)
     }
     return delivered
+  }
+
+  private rememberMessage(msgId: string) {
+    if (this.seenMessages.size >= 8_192) {
+      this.pruneSeenMessages()
+      while (this.seenMessages.size >= 8_192) {
+        const oldest = this.seenMessages.keys().next().value
+        if (oldest === undefined) break
+        this.seenMessages.delete(oldest)
+      }
+    }
+    this.seenMessages.set(msgId, Date.now())
   }
 
   private pruneSeenMessages() {
@@ -426,6 +531,11 @@ export class TopicRouter extends TypedEventEmitter<TopicRouterEvents> implements
 
     const subscriptions = existing ?? new Set<string>()
     if (isSubscribed) {
+      if (
+        !subscriptions.has(topic) &&
+        (subscriptions.size >= 64 || (!existing && this.peerSubscriptions.size >= 1_024))
+      )
+        return false
       subscriptions.add(topic)
       this.peerSubscriptions.set(peerId, subscriptions)
       return true
@@ -446,22 +556,57 @@ export class TopicRouter extends TypedEventEmitter<TopicRouterEvents> implements
       const connection = await this.components.connectionManager.openConnection(peerId, {
         signal: AbortSignal.timeout(5_000),
       })
-      if (connection == null) {
-        return false
-      }
-
+      if (connection == null) return false
       const stream = await connection.newStream(this.protocol, {
         negotiateFully: false,
         signal: AbortSignal.timeout(5_000),
       })
-      const io = lpStream(streamToDuplex(stream))
-      await io.write(encodeEnvelope(envelope), { signal: AbortSignal.timeout(5_000) })
-      await stream.close({ signal: AbortSignal.timeout(2_000) })
-      log('send envelope ok type=%s peer=%s', envelope.type, peerId.toString())
-      return true
+      try {
+        const bytes = encodeEnvelope(envelope)
+        if (bytes.byteLength > MAX_TOPIC_ROUTER_FRAME_BYTES)
+          throw new Error('Oversized topic-router envelope')
+        let settleDrain: (ok: boolean) => void = () => undefined
+        const drained = new Promise<boolean>((resolve) => {
+          settleDrain = resolve
+        })
+        const io = lpStream(
+          streamToDuplex(stream, {
+            onChunkDrained: () => settleDrain(true),
+            onSinkError: () => settleDrain(false),
+          }),
+          { maxDataLength: MAX_TOPIC_ROUTER_FRAME_BYTES },
+        )
+        // Keep one referenced deadline for the actual drain, not only the
+        // enqueue. AbortSignal.timeout alone uses an unref timer in Node and
+        // cannot settle a stalled one-shot stream when the loop goes idle.
+        const controller = new AbortController()
+        const timer = setTimeout(() => {
+          controller.abort()
+          settleDrain(false)
+        }, 5_000)
+        try {
+          await io.write(bytes, { signal: controller.signal })
+          if (!(await drained)) throw new Error('Topic-router frame was not drained by libp2p')
+        } finally {
+          clearTimeout(timer)
+        }
+        traceLog('send envelope ok type=%s peer=%s', envelope.type, peerId.toString())
+        return true
+      } finally {
+        // Also close on failed/aborted sends; do not leak hostile one-shot streams.
+        try {
+          await stream.close({ signal: AbortSignal.timeout(2_000) })
+        } catch {
+          /* stream may already have closed or reset */
+        }
+      }
     } catch (error) {
       if (this.stopped || isIgnorableStreamCloseError(error)) {
-        log('send envelope ignored during shutdown type=%s peer=%s', envelope.type, peerId.toString())
+        log(
+          'send envelope ignored during shutdown type=%s peer=%s',
+          envelope.type,
+          peerId.toString(),
+        )
         return false
       }
       log(
@@ -484,7 +629,10 @@ export class TopicRouter extends TypedEventEmitter<TopicRouterEvents> implements
 
   private getReachablePeer(peerId: string): PeerId | undefined {
     const knownPeer = this.connectedPeers.get(peerId)
-    if (knownPeer != null && this.components.connectionManager.getConnections(knownPeer).length > 0) {
+    if (
+      knownPeer != null &&
+      this.components.connectionManager.getConnections(knownPeer).length > 0
+    ) {
       return knownPeer
     }
 
@@ -493,7 +641,7 @@ export class TopicRouter extends TypedEventEmitter<TopicRouterEvents> implements
       .find((entry) => entry.remotePeer.toString() === peerId)
 
     if (connection != null) {
-      this.connectedPeers.set(peerId, connection.remotePeer)
+      this.rememberConnectedPeer(connection.remotePeer)
       return connection.remotePeer
     }
 
