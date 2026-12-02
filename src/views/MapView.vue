@@ -883,6 +883,7 @@ import { bytesToBase64Url } from '../sharing/encoding.ts'
 import { resolveShareBaseUrl } from '../sharing/shareBaseUrl.ts'
 import { parseShareInvitation, verifyReturnOwner } from '../sharing/shareLink.ts'
 import { createBrowserPrivateStore, createNativePrivateStore } from '../sharing/privateStore.ts'
+import { createVisibleIntervals } from '../platform/visibleIntervals.ts'
 import {
   acceptReturnShare,
   createSharingRuntime,
@@ -1646,11 +1647,9 @@ const unsubscribe = runtime.subscribe((next) => {
   }
   networkDiagnostics.value = latestNetwork
 })
-let backgroundPoll: number | undefined
-let locationReadinessPoll: number | undefined
-let comparisonClock: number | undefined
-let receiverPoll: number | undefined
-let sharedTextPoll: number | undefined
+// UI polls run only while visible; a hidden Activity WebView must not poll native state.
+let foregroundPolls: ReturnType<typeof createVisibleIntervals> | undefined
+let backgroundStatusPolls: ReturnType<typeof createVisibleIntervals> | undefined
 let checkingSharedText = false
 const receiveSharedText = async (): Promise<void> => {
   if (!isAndroid || checkingSharedText) return
@@ -3257,6 +3256,7 @@ const recordConnectivity = (): void => {
     event: 'app.connectivity',
     state: navigator.onLine ? 'online' : 'offline',
   })
+  runtime.setOnline(navigator.onLine)
   // A browser-created share may be saved offline. A network restoration
   // restarts its original private source identity without changing its URL.
   if (navigator.onLine && !backgroundSharing && runtimeState.value.shares.length) {
@@ -3275,6 +3275,10 @@ const updateVisibility = (): void => {
     lastVisibility = visible
   }
   if (visible) void reconcileReceiverOwnership().catch(() => undefined)
+  for (const polls of [foregroundPolls, backgroundStatusPolls]) {
+    if (visible) polls?.start()
+    else polls?.stop()
+  }
   updateLocationOwnership()
   void backgroundSharing
     ?.setVisible(visible)
@@ -3285,9 +3289,6 @@ const updateVisibility = (): void => {
 onMounted(() => {
   // Link consent must appear immediately, even if protected-store or native startup is slow.
   if (window.location.hash.startsWith('#share=')) offerInvitation(window.location.href)
-  comparisonClock = window.setInterval(() => {
-    comparisonNow.value = Date.now()
-  }, 1_000)
   document.addEventListener('visibilitychange', updateVisibility)
   window.addEventListener('keydown', onMenuKeyDown)
   window.addEventListener('online', recordConnectivity)
@@ -3295,17 +3296,20 @@ onMounted(() => {
   recordConnectivity()
   navigationTarget?.addEventListener('navigate', handleLocationNavigation)
   window.addEventListener('hashchange', handleLocationHashChange)
-  if (isAndroid) {
-    void receiveSharedText().catch(() => undefined)
-    sharedTextPoll = window.setInterval(
-      () => void receiveSharedText().catch(() => undefined),
-      1_000,
-    )
-  }
+  if (isAndroid) void receiveSharedText().catch(() => undefined)
+  foregroundPolls = createVisibleIntervals(window, [
+    { run: () => (comparisonNow.value = Date.now()), periodMs: 1_000 },
+    ...(isAndroid
+      ? [{ run: () => void receiveSharedText().catch(() => undefined), periodMs: 1_000 }]
+      : []),
+  ])
+  if (document.visibilityState === 'visible') foregroundPolls.start()
   void (async () => {
     if (isAndroid) await loadNativeFollowingPreference()
+    if (unmounted) return
     updateVisibility()
     const native = await backgroundReceiver?.ownership()
+    if (unmounted) return
     if (native?.owner !== 'service') await migrateAndroidSourceShares()
     if (native?.owner === 'service') await runtime.setFollowingSuspended(true)
     if (native) {
@@ -3316,21 +3320,20 @@ onMounted(() => {
       })
     }
     await runtime.initialize()
+    if (unmounted) return
     await loadSharingSettings()
     await restorePreferredBackgroundFollowing()
+    if (unmounted) return
     synchronizeActiveViewing()
     if (backgroundSharing) {
       await refreshBackgroundStatus().catch(() => undefined)
+      if (unmounted) return
+      backgroundStatusPolls = createVisibleIntervals(window, [
+        { run: () => void refreshBackgroundStatus().catch(() => undefined), periodMs: 1_000 },
+        { run: () => void refreshDeviceLocationReadiness(), periodMs: 5_000 },
+        { run: () => void reconcileReceiverOwnership().catch(() => undefined), periodMs: 5_000 },
+      ])
       updateVisibility()
-      backgroundPoll = window.setInterval(
-        () => void refreshBackgroundStatus().catch(() => undefined),
-        1_000,
-      )
-      locationReadinessPoll = window.setInterval(() => void refreshDeviceLocationReadiness(), 5_000)
-      receiverPoll = window.setInterval(
-        () => void reconcileReceiverOwnership().catch(() => undefined),
-        5_000,
-      )
     }
   })().catch((error) => {
     localError.value =
@@ -3349,11 +3352,8 @@ onBeforeUnmount(() => {
   unmounted = true
   stopDeepLinks()
   unsubscribe()
-  if (backgroundPoll !== undefined) window.clearInterval(backgroundPoll)
-  if (locationReadinessPoll !== undefined) window.clearInterval(locationReadinessPoll)
-  if (comparisonClock !== undefined) window.clearInterval(comparisonClock)
-  if (receiverPoll !== undefined) window.clearInterval(receiverPoll)
-  if (sharedTextPoll !== undefined) window.clearInterval(sharedTextPoll)
+  foregroundPolls?.dispose()
+  backgroundStatusPolls?.dispose()
   if (copyNoticeTimeout !== undefined) window.clearTimeout(copyNoticeTimeout)
   if (statusNoticeTimeout !== undefined) window.clearTimeout(statusNoticeTimeout)
   void runtime.stop()

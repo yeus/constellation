@@ -118,18 +118,26 @@ export const requireReachablePeer = async <Node extends Pick<BrowserLibp2pNode, 
 
 const RELAY_CONNECT_TIMEOUT_MS = 10_000
 
+/**
+ * Private capability peers never join public discovery and choose relays themselves.
+ * libp2p pings every connection each 10 s by default, which keeps mobile radios awake;
+ * authenticated sessions already detect loss through their own 10 s heartbeat.
+ */
+export const privateBrowserPeerOptions = (privateKey: PrivateKey | undefined) => ({
+  logNamespaces: '',
+  privateKey,
+  publicDiscovery: false,
+  relayAddrs: [],
+  connectionMonitor: { pingInterval: 60_000 },
+})
+
 const startPrivateBrowserPeerOnce = async (
   privateKey?: PrivateKey,
 ): Promise<{
   node: BrowserLibp2pNode
   addresses: string[]
 }> => {
-  const node = await startBrowserLibp2p({
-    logNamespaces: '',
-    privateKey,
-    discovery: 'disabled',
-    relayAddrs: [],
-  })
+  const node = await startBrowserLibp2p(privateBrowserPeerOptions(privateKey))
   let reservedRelay: string | undefined
   for (const address of configuredRelays()) {
     try {

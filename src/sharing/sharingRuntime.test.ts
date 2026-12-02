@@ -20,7 +20,7 @@ import {
   type SharingRuntimeState,
 } from './sharingRuntime.ts'
 
-import { admitAuthenticatedSession } from './sharingRuntimeHelpers.ts'
+import { admitAuthenticatedSession, HEARTBEAT_INTERVAL_MS } from './sharingRuntimeHelpers.ts'
 const testInvitation = (
   sourcePeerId: string,
   overrides: Partial<Parameters<typeof createShareInvitation>[0]> = {},
@@ -614,6 +614,51 @@ test('startup never redials a saved follow previously denied by the sharer', asy
     await runtime.initialize()
     await new Promise<void>((resolve) => setTimeout(resolve, 0))
     assert.equal(attempts, 0)
+  } finally {
+    await runtime.stop()
+    restoreWindow()
+  }
+})
+
+test('saved-follow redials pause while offline and back off after failures', async () => {
+  const invitation = await testInvitation('offline-sender')
+  const initial: PrivateState = {
+    version: 1,
+    privateKey: await testPrivateKey(),
+    shares: [],
+    followed: [{ url: invitation.url, localName: 'Offline follow', color: '#438ec9' }],
+  }
+  const restoreWindow = installSyntheticWindow()
+  const sweeps: (() => void)[] = []
+  const originalSetInterval = globalThis.setInterval
+  globalThis.setInterval = ((run: () => void, periodMs?: number) => {
+    if (periodMs === HEARTBEAT_INTERVAL_MS) sweeps.push(run)
+    return originalSetInterval(() => undefined, 1 << 30)
+  }) as typeof globalThis.setInterval
+  const runtime = createTestRuntime(initial)
+  globalThis.setInterval = originalSetInterval
+  let attempts = 0
+  runtime.acceptShare = async () => {
+    attempts++
+    throw new Error('Synthetic unreachable source')
+  }
+  const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
+  try {
+    await runtime.initialize()
+    await settle()
+    const sweep = sweeps[0]!
+    const restored = attempts
+    runtime.setOnline(false)
+    sweep()
+    await settle()
+    assert.equal(attempts, restored, 'no redial while the device is offline')
+    runtime.setOnline(true)
+    sweep()
+    await settle()
+    assert.equal(attempts, restored + 1, 'network recovery redials immediately')
+    sweep()
+    await settle()
+    assert.equal(attempts, restored + 1, 'a failed redial waits for its backoff delay')
   } finally {
     await runtime.stop()
     restoreWindow()

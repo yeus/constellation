@@ -15,6 +15,7 @@ import {
   retryUnreachablePeerStart,
   UnreachablePeerError,
   requireReachablePeer,
+  privateBrowserPeerOptions,
 } from './browserPeer.ts'
 
 test('offline invitations predict circuit addresses without a live reservation', () => {
@@ -357,4 +358,12 @@ test('does not retry unrelated failures or retry an unreachable peer indefinitel
     UnreachablePeerError,
   )
   assert.equal(attempts, 2)
+})
+
+test('private peers stay off public discovery and ping relays less often than libp2p defaults', () => {
+  const options = privateBrowserPeerOptions(undefined)
+  assert.equal(options.publicDiscovery, false)
+  assert.deepEqual(options.relayAddrs, [])
+  // Authenticated sessions keep their own 10 s heartbeat; only transport liveness pings slow down.
+  assert.deepEqual(options.connectionMonitor, { pingInterval: 60_000 })
 })

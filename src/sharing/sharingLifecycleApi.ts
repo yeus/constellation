@@ -14,6 +14,7 @@ export const createLifecycleApi = (
 ): Pick<
   SharingRuntime,
   | 'setNetworkState'
+  | 'setOnline'
   | 'networkDiagnostics'
   | 'initialize'
   | 'setFollowingSuspended'
@@ -26,6 +27,15 @@ export const createLifecycleApi = (
   | 'stop'
 > => ({
   setNetworkState: createSetNetworkState(ctx),
+  setOnline: (online) => {
+    if (online === ctx.online) return
+    ctx.online = online
+    if (!online) return
+    // A restored network is new evidence: retry immediately instead of waiting out backoff.
+    ctx.followRetries.clear()
+    ctx.stopRetryFailures = 0
+    ctx.stopRetryAt = 0
+  },
   networkDiagnostics: createNetworkDiagnostics(ctx),
   initialize: createInitialize(ctx),
   recoverBackgroundSources: createRecoverBackgroundSources(ctx),

@@ -25,9 +25,19 @@ const createShareStores = () => {
   const endedShares = new Map<string, EndedSourceShare>()
   const pendingRevocations = new Set<string>()
   const reconnecting = new Set<string>()
+  // Consecutive failed redials per saved follow, cleared on success or network recovery.
+  const followRetries = new Map<string, { failures: number; nextAt: number }>()
   const sourceNodes = new Map<string, BrowserLibp2pNode>()
   const sourceStarts = new Map<string, Promise<{ node: BrowserLibp2pNode; addresses: string[] }>>()
-  return { shares, endedShares, pendingRevocations, reconnecting, sourceNodes, sourceStarts }
+  return {
+    shares,
+    endedShares,
+    pendingRevocations,
+    reconnecting,
+    followRetries,
+    sourceNodes,
+    sourceStarts,
+  }
 }
 
 const createRelationStores = () => {
@@ -88,6 +98,9 @@ const createRelationStores = () => {
 const createRuntimeFlags = () => {
   const retryingStopNotices = false
   const stopRetryAt = 0
+  const stopRetryFailures = 0
+  // Unknown connectivity is treated as online so platforms without signals keep retrying.
+  const online = true
   const runtimeClosed = false
   let noticeTimer: number | undefined
   let traceSaveTimer: number | undefined
@@ -112,6 +125,8 @@ const createRuntimeFlags = () => {
   return {
     retryingStopNotices,
     stopRetryAt,
+    stopRetryFailures,
+    online,
     runtimeClosed,
     noticeTimer,
     peer,

@@ -684,6 +684,8 @@ class ConstellationAndroidPlugin(private val activity: Activity) : Plugin(activi
     }
   }
 
+  private var lastStatusLogLine: String? = null
+
   @Command
   fun backgroundShareStatus(invoke: Invoke) {
     try {
@@ -692,10 +694,12 @@ class ConstellationAndroidPlugin(private val activity: Activity) : Plugin(activi
       val hasSavedShares = store.hasSavedShares()
       val hasBackgroundShares = store.hasBackgroundShares()
       val state = runCatching { JSONObject(stored).optString("state") }.getOrDefault("error")
-      Log.i(
-        "ConstellationStatus",
-        "background-status running=$running has-saved=$hasSavedShares has-background=$hasBackgroundShares current=${ShareServiceContract.currentStatus != null} stored=$state",
-      )
+      val statusLine = "background-status running=$running has-saved=$hasSavedShares has-background=$hasBackgroundShares current=${ShareServiceContract.currentStatus != null} stored=$state"
+      // The visible UI polls every second; log transitions, not every poll.
+      if (statusLine != lastStatusLogLine) {
+        Log.i("ConstellationStatus", statusLine)
+        lastStatusLogLine = statusLine
+      }
       if (!running && hasBackgroundShares && !locationManager.isLocationEnabled) {
         ShareServiceContract.startPending = false
         val paused = statusWithPolicy(stored)

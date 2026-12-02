@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { backgroundRuntimeStatus } from './backgroundRuntimeStatus.ts'
+import { backgroundRuntimeStatus, createChangedOnlyPoster } from './backgroundRuntimeStatus.ts'
 import type { SharingRuntimeState } from '../sharing/sharingRuntime.ts'
 
 test('failed creation retains the revocation work and history that keep the service alive', () => {
@@ -94,4 +94,18 @@ test('projects a user pause while keeping every share and its grant', () => {
   assert.equal(status.paused, true)
   assert.equal(status.shares[0]?.paused, 'user')
   assert.equal(status.shares[0]?.viewerCount, 1)
+})
+
+test('status poster forwards only changed messages across every status source', () => {
+  const sent: string[] = []
+  const postStatus = createChangedOnlyPoster((encoded) => sent.push(encoded))
+  assert.equal(postStatus({ type: 'status', status: { state: 'sharing' } }), true)
+  assert.equal(postStatus({ type: 'status', status: { state: 'sharing' } }), false)
+  // An error report is a change, and the following recovery report must be sent again.
+  assert.equal(postStatus({ type: 'status', status: { state: 'error' } }), true)
+  assert.equal(postStatus({ type: 'status', status: { state: 'sharing' } }), true)
+  assert.deepEqual(
+    sent.map((encoded) => JSON.parse(encoded).status.state),
+    ['sharing', 'error', 'sharing'],
+  )
 })

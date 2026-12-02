@@ -53,14 +53,26 @@ internal object ShareServiceContract {
   const val NOTIFICATION_ID = 4107
 }
 
+/**
+ * The notification shows remaining whole minutes rounded up. Returns the delay until
+ * that text changes, or null when the link has already expired.
+ */
+internal fun millisUntilExpiryTextChanges(expiresAt: Long, now: Long): Long? {
+  val remaining = expiresAt - now
+  return if (remaining <= 0L) null else (remaining - 1L) % 60_000L + 1L
+}
+
+/** Everything the foreground notification shows; equal values render identically. */
+internal data class ShareNotificationContent(
+  val body: String,
+  val sharing: Boolean = true,
+  val paused: Boolean = false,
+  val receiving: Boolean = false,
+)
+
 internal object ShareNotification {
-  fun build(
-    context: Context,
-    body: String,
-    sharing: Boolean = true,
-    paused: Boolean = false,
-    receiving: Boolean = false,
-  ): Notification {
+  fun build(context: Context, content: ShareNotificationContent): Notification {
+    val (body, sharing, paused, receiving) = content
     ensureChannel(context)
     val stopIntent = Intent(context, LocationShareService::class.java)
       .setAction(ShareServiceContract.ACTION_STOP)
@@ -124,15 +136,9 @@ internal object ShareNotification {
     return builder.build()
   }
 
-  fun update(
-    context: Context,
-    body: String,
-    sharing: Boolean = true,
-    paused: Boolean = false,
-    receiving: Boolean = false,
-  ) {
+  fun update(context: Context, content: ShareNotificationContent) {
     context.getSystemService(NotificationManager::class.java)
-      .notify(ShareServiceContract.NOTIFICATION_ID, build(context, body, sharing, paused, receiving))
+      .notify(ShareServiceContract.NOTIFICATION_ID, build(context, content))
   }
 
   private fun ensureChannel(context: Context) {

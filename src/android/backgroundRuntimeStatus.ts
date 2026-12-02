@@ -41,3 +41,19 @@ export const backgroundRuntimeStatus = (
     message: failureMessage ?? state?.message ?? '',
   }
 }
+
+/**
+ * Runtime sweeps publish every 10 seconds. Each native status message drives
+ * policy, persistence and notification work, so unchanged messages are dropped.
+ * Every sender of one message kind must share the same poster.
+ */
+export const createChangedOnlyPoster = (send: (encoded: string) => void) => {
+  let lastEncoded: string | undefined
+  return (message: unknown): boolean => {
+    const encoded = JSON.stringify(message)
+    if (encoded === lastEncoded) return false
+    lastEncoded = encoded
+    send(encoded)
+    return true
+  }
+}

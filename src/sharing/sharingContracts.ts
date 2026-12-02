@@ -272,6 +272,8 @@ export interface SharingRuntime {
   cancelDeviceComparison: (shareId: string, challenge: string) => Promise<void>
   networkDiagnostics: () => NetworkDiagnostics
   setNetworkState: (restriction: NetworkRestriction | undefined) => void
+  /** Connectivity signal from the platform; offline pauses redials and notice retries. */
+  setOnline: (online: boolean) => void
   getViewerLabel: (shareId: string, fingerprint: string) => string | undefined
   setPeerNamePreferences: (
     peerId: string,

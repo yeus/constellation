@@ -81,9 +81,14 @@ import {
   randomToken,
   rememberRedeemedNonce,
   requireAuthorized,
+  retryBackoffMs,
   sessionSweepReason,
   viewerFingerprint,
 } from './sharingRuntimeHelpers.ts'
+
+// Saved follows redial from 10 s up to 5 min; ended-link notices from 30 s up to 15 min.
+const FOLLOW_RETRY = { baseMs: 10_000, maxMs: 300_000 }
+const STOP_NOTICE_RETRY = { baseMs: 30_000, maxMs: 900_000 }
 
 export interface SharingContext extends SharingState {
   readonly locationSource: BrowserLocationSource
@@ -1715,9 +1720,11 @@ export const retryPendingStopNotices = (ctx: SharingContext) => async (): Promis
         // No original bearer URL or location access secret is retained.
         await deliverStopNotice(ctx, pending)
         await completeStopNotice(ctx, id, pending)
+        ctx.stopRetryFailures = 0
       } catch {
         // Rotate unsuccessful deliveries so unreachable links cannot starve others.
         rotatePendingNotice(ctx.pendingStopNotices, id)
+        ctx.stopRetryFailures += 1
       }
     }
   } finally {
@@ -1825,8 +1832,14 @@ export const reconnectSavedFollow = async (
       saved: entry.saved,
     })
     ctx.followDialFailures.delete(shareId)
+    ctx.followRetries.delete(shareId)
   } catch (error) {
     recordFollowDialFailure(ctx)(shareId, followDialFailureReason(error, ctx.followed.get(shareId)))
+    const failures = (ctx.followRetries.get(shareId)?.failures ?? 0) + 1
+    ctx.followRetries.set(shareId, {
+      failures,
+      nextAt: Date.now() + retryBackoffMs({ ...FOLLOW_RETRY, failures, random: Math.random() }),
+    })
   }
 }
 
@@ -1854,6 +1867,8 @@ const reconnectFollow = (ctx: SharingContext, shareId: string, entry: FollowEntr
     }
     return
   }
+  // Offline dials cannot succeed; failed dials wait for their backoff delay.
+  if (!ctx.online || now < (ctx.followRetries.get(shareId)?.nextAt ?? 0)) return
   ctx.reconnecting.add(shareId)
   void reconnectSavedFollow(ctx, shareId, entry).finally(() => ctx.reconnecting.delete(shareId))
 }
@@ -1883,8 +1898,14 @@ const sweepSharingState = (ctx: SharingContext) => {
   sweepEndNotifications(ctx)
   const pendingReturnStateChanged = sweepPendingReturns(ctx, now)
   sweepFollows(ctx, now)
-  if (ctx.pendingStopNotices.size && Date.now() >= ctx.stopRetryAt) {
-    ctx.stopRetryAt = Date.now() + 30_000
+  if (ctx.online && ctx.pendingStopNotices.size && Date.now() >= ctx.stopRetryAt) {
+    ctx.stopRetryAt =
+      Date.now() +
+      retryBackoffMs({
+        ...STOP_NOTICE_RETRY,
+        failures: ctx.stopRetryFailures,
+        random: Math.random(),
+      })
     void ctx.retryPendingStopNotices()
   }
   const tracePruned = pruneRecordedFollows(ctx, now)

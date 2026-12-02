@@ -11,6 +11,21 @@ export const MAX_REMEMBERED_VIEWER_PEERS = MAX_ACTIVE_SESSIONS
 export const MAX_REDEEMED_NONCES_PER_SHARE = 1_024
 export const MAX_PENDING_VIEWER_APPROVALS_PER_SHARE = 128
 
+/**
+ * Delay before the next attempt after consecutive failures: doubling from the
+ * base delay, capped, with +/-20% jitter so devices do not retry in lockstep.
+ */
+export const retryBackoffMs = (options: {
+  failures: number
+  baseMs: number
+  maxMs: number
+  random: number
+}): number => {
+  const exponent = Math.max(0, Math.min(options.failures - 1, 30))
+  const delay = Math.min(options.maxMs, options.baseMs * 2 ** exponent)
+  return Math.round(delay * (0.8 + 0.4 * options.random))
+}
+
 export const sessionSweepReason = (
   expiresAt: number | null,
   lastHeartbeatAt: number,

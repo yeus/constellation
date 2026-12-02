@@ -13,7 +13,7 @@ import {
   receiverRecoveryOutcome,
 } from './backgroundRuntimePolicy.ts'
 import { createBackgroundViewer, type BackgroundViewerSnapshot } from './backgroundViewer.ts'
-import { backgroundRuntimeStatus } from './backgroundRuntimeStatus.ts'
+import { backgroundRuntimeStatus, createChangedOnlyPoster } from './backgroundRuntimeStatus.ts'
 import { createBrowserLocationSource, type BrowserPosition } from '../location/browser.ts'
 import type { ShareDraft } from '../shareDraft.ts'
 import {
@@ -139,8 +139,8 @@ type BackgroundCommand =
       readonly error?: string
     }
 
-const post = (value: unknown): void =>
-  window.ConstellationNative?.postMessage(JSON.stringify(value))
+const postEncoded = (encoded: string): void => window.ConstellationNative?.postMessage(encoded)
+const post = (value: unknown): void => postEncoded(JSON.stringify(value))
 
 const durationFor = (expiresAt: number | null): ShareDraft['duration'] => {
   if (expiresAt === null) return 'until-revoked'
@@ -185,8 +185,11 @@ interface BackgroundEntryState extends StoreState {
   previousShareCount: number
   lastRecoveryAt: number | null
   lastReceiverRecoveryAt: number | null
-  networkOnline: boolean
+  /** Undefined until native reports connectivity after the runtime is ready. */
+  networkOnline: boolean | undefined
   commandQueue: Promise<void>
+  readonly postStatus: (message: unknown) => boolean
+  readonly postReceiverStatus: (message: unknown) => boolean
 }
 
 const createStoreState = (): StoreState => ({
@@ -259,8 +262,10 @@ const createBackgroundEntryState = (): BackgroundEntryState => {
     activeViewingShareId: null,
     lastRecoveryAt: null,
     lastReceiverRecoveryAt: null,
-    networkOnline: false,
+    networkOnline: undefined,
     commandQueue: Promise.resolve(),
+    postStatus: createChangedOnlyPoster(postEncoded),
+    postReceiverStatus: createChangedOnlyPoster(postEncoded),
   }
 }
 
@@ -270,7 +275,7 @@ const report = (state: BackgroundEntryState, next: SharingRuntimeState): void =>
   const becameIdle = shouldSignalIdleAfterShareUpdate(state.previousShareCount, workCount)
   state.previousShareCount = workCount
   state.latestState = next
-  post({
+  state.postStatus({
     type: 'status',
     status: backgroundRuntimeStatus(next, state.runtime.networkDiagnostics(), next.location),
   })
@@ -278,7 +283,7 @@ const report = (state: BackgroundEntryState, next: SharingRuntimeState): void =>
 }
 
 const sendError = (state: BackgroundEntryState, error: unknown, fallback: string): void => {
-  post({
+  state.postStatus({
     type: 'status',
     status: backgroundRuntimeStatus(
       state.latestState,
@@ -445,6 +450,8 @@ const runShareCommand = async (
     case 'network-state':
       state.networkOnline = command.online === true
       state.runtime.setNetworkState(command.state === 'unmetered' ? undefined : command.state)
+      state.runtime.setOnline(state.networkOnline)
+      state.viewer?.runtime.setOnline(state.networkOnline)
       return
     case 'recover-background-sources': {
       const now = Date.now()
@@ -621,7 +628,11 @@ const runReceiverCommand = async (
         state.viewer = undefined
         state.viewerGeneration = undefined
         state.latestViewer = undefined
-        post({ type: 'receiver-status', generation: command.generation, stopped: true })
+        state.postReceiverStatus({
+          type: 'receiver-status',
+          generation: command.generation,
+          stopped: true,
+        })
         return
       }
       if (state.viewer) {
@@ -636,13 +647,14 @@ const runReceiverCommand = async (
         store: createPrivateStore(state, 'viewer', command.generation),
         onState: (status) => {
           state.latestViewer = status
-          post({ type: 'receiver-status', status })
+          state.postReceiverStatus({ type: 'receiver-status', status })
         },
       })
       try {
         await viewer.start()
         state.viewer = viewer
         viewer.runtime.setActiveViewing(state.activeViewingShareId)
+        if (state.networkOnline !== undefined) viewer.runtime.setOnline(state.networkOnline)
         state.viewerGeneration = command.generation
         post({
           type: 'diagnostic',

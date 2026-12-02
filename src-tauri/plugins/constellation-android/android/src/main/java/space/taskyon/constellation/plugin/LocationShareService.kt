@@ -63,6 +63,7 @@ class LocationShareService : Service(), LocationListener {
   private val viewingBudget = ViewingBoostBudget()
   private var activeViewingBoostUntil = 0L
   private val viewingBoostTimer = Runnable { updatePolicyState() }
+  private val notificationClock = Runnable { updatePolicyState() }
   private var networkOnlyPolicy = false
   private var activeViewingBoostPolicy = true
   private var backgroundIntervalMinutes = 5
@@ -157,6 +158,7 @@ class LocationShareService : Service(), LocationListener {
 
 
   private var appliedSampling: String? = null
+  private var postedNotification: ShareNotificationContent? = null
   private var networkRestriction: String? = null
   private var networkStateSent: String? = null
   private var networkOnlineSent: Boolean? = null
@@ -681,6 +683,7 @@ class LocationShareService : Service(), LocationListener {
     journal.record("service.destroyed", "finishing=$finishing;runtimeReady=$runtimeReady;watch=$watchRequested")
     mainHandler.removeCallbacks(journalHeartbeat)
     mainHandler.removeCallbacks(viewingBoostTimer)
+    mainHandler.removeCallbacks(notificationClock)
     stopLocationUpdates()
     runCatching { connectivityManager?.unregisterNetworkCallback(networkCallback) }
     runCatching { unregisterReceiver(restrictBackgroundReceiver) }
@@ -804,7 +807,8 @@ class LocationShareService : Service(), LocationListener {
           }
           else -> throw IllegalArgumentException("Unsupported protected-state operation.")
         }
-      } catch (error: Exception) {
+      } catch (error: Throwable) {
+        // Every request must be answered: the JS command queue awaits this reply.
         Log.e(
           "ConstellationRuntime",
           "private-state-${request.optString("action")}-failed:${error.javaClass.simpleName}",
@@ -960,14 +964,8 @@ class LocationShareService : Service(), LocationListener {
         }
         lastViewerCount = viewers
         lastPaused = status.optBoolean("paused", false)
+        // updatePolicyState posts the notification; a second post here was redundant.
         updatePolicyState()
-        ShareNotification.update(
-          this,
-          notificationBody(shares, viewers),
-          (shares?.length() ?: 0) > 0,
-          lastPaused,
-          receiving = receiverFence.snapshot().owner == "service",
-        )
         stopWhenIdle()
       }
       "idle", "stopped" -> stopWhenIdle()
@@ -980,7 +978,6 @@ class LocationShareService : Service(), LocationListener {
     if (count == 0) return if (receiverFence.snapshot().owner == "service")
       "Receiving encrypted location updates from saved peers" else "Notifying peers that location links have ended"
     val precisions = linkedSetOf<String>()
-    var nearestExpiry: Long? = null
     for (index in 0 until count) {
       val share = shares?.optJSONObject(index) ?: continue
       when (share.optString("precision")) {
@@ -988,13 +985,8 @@ class LocationShareService : Service(), LocationListener {
         "approximate" -> precisions.add("approximate")
         "very-coarse" -> precisions.add("very coarse")
       }
-      if (!share.isNull("expiresAt")) {
-        val expiresAt = share.optLong("expiresAt", 0L)
-        if (expiresAt > 0L && (nearestExpiry == null || expiresAt < nearestExpiry!!)) {
-          nearestExpiry = expiresAt
-        }
-      }
     }
+    val nearestExpiry = nearestShareExpiry(shares)
     val precisionText = if (precisions.isEmpty()) "location" else precisions.joinToString(" + ")
     val expiryText = nearestExpiry?.let { expiresAt ->
       val remainingMinutes = maxOf(1L, (expiresAt - System.currentTimeMillis() + 59_999L) / 60_000L)
@@ -1196,13 +1188,40 @@ class LocationShareService : Service(), LocationListener {
       stopLocationUpdates(cancelRefresh = false)
       startLocationUpdates()
     }
-    ShareNotification.update(
-      this,
+    postNotification(ShareNotificationContent(
       notificationBody(shares, lastViewerCount),
-      (shares?.length() ?: 0) > 0,
-      lastPaused,
+      sharing = (shares?.length() ?: 0) > 0,
+      paused = lastPaused,
       receiving = receiverFence.snapshot().owner == "service",
-    )
+    ))
+  }
+
+  private fun nearestShareExpiry(shares: JSONArray?): Long? =
+    shareObjects(shares)
+      .filter { !it.isNull("expiresAt") }
+      .map { it.optLong("expiresAt", 0L) }
+      .filter { it > 0L }
+      .minOrNull()
+
+  /** Policy passes run on every network/power callback; repost only visible changes. */
+  private fun postNotification(content: ShareNotificationContent) {
+    scheduleNotificationClock()
+    if (content == postedNotification) return
+    ShareNotification.update(this, content)
+    postedNotification = content
+  }
+
+  /**
+   * Runtime status no longer arrives every sweep, so the "ends in N min" text is
+   * refreshed at its next minute change, only while the screen is on. SCREEN_ON
+   * runs a policy pass that corrects the text after the screen was off.
+   */
+  private fun scheduleNotificationClock() {
+    mainHandler.removeCallbacks(notificationClock)
+    if (getSystemService(PowerManager::class.java)?.isInteractive != true) return
+    val expiresAt = nearestShareExpiry(lastShares) ?: return
+    millisUntilExpiryTextChanges(expiresAt, System.currentTimeMillis())
+      ?.let { mainHandler.postDelayed(notificationClock, it) }
   }
 
   private fun clearRefresh() {
@@ -1290,10 +1309,11 @@ class LocationShareService : Service(), LocationListener {
       (!receiving || backgroundSourceShares || pendingCreateIds.isNotEmpty())
     if (location || receiving) {
       journal.record("service.foreground.attempt", "location=$location;receiver=$receiving")
-      val notice = ShareNotification.build(
-        this, if (receiving && !location) "Receiving encrypted updates from saved peers" else foregroundNotificationBody(),
+      val content = ShareNotificationContent(
+        if (receiving && !location) "Receiving encrypted updates from saved peers" else foregroundNotificationBody(),
         sharing = location, paused = lastPaused, receiving = receiving,
       )
+      val notice = ShareNotification.build(this, content)
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
         val types = (if (location) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0) or
           (if (receiving) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0)
@@ -1304,6 +1324,7 @@ class LocationShareService : Service(), LocationListener {
       } else {
         startForeground(ShareServiceContract.NOTIFICATION_ID, notice)
       }
+      postedNotification = content
       journal.record("service.foreground.ready", "location=$location;receiver=$receiving")
     }
     if (webView == null && !runtimeStarting) createRuntime()
