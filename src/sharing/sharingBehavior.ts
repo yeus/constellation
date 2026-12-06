@@ -18,5 +18,5 @@ export const defaultSharingBehavior = (isAndroid: boolean): SharingBehavior => (
   network: 'always',
   locationProvider: 'automatic',
   activeViewingBoost: true,
-  backgroundIntervalMinutes: 5,
+  backgroundIntervalMinutes: 10,
 })

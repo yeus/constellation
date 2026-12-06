@@ -62,11 +62,26 @@ class LocationShareService : Service(), LocationListener {
   private var lastPaused = false
   private val viewingBudget = ViewingBoostBudget()
   private var activeViewingBoostUntil = 0L
+  /** Elapsed time when the last active-viewing lease ended; -1 means no decay window. */
+  private var boostEndedAtElapsed = -1L
+  /** Interval of the currently registered watch; the hidden send filter follows it. */
+  private var currentWatchIntervalMs = 0L
+  /** Battery Saver, Doze, pause or an opted-out boost disable the decay ladder. */
+  private var decayLadderAllowed = false
   private val viewingBoostTimer = Runnable { updatePolicyState() }
   private val notificationClock = Runnable { updatePolicyState() }
   private var networkOnlyPolicy = false
   private var activeViewingBoostPolicy = true
-  private var backgroundIntervalMinutes = 5
+  private var backgroundIntervalMinutes = 10
+  private val energyRollup = EnergyRollup()
+  private var energySnapshot: UidEnergySnapshot? = null
+  private var energySnapshotAt = -1L
+  /** Latest cumulative P2P totals from the runtime status, journaled hourly as deltas. */
+  private var measuredTraffic = TrafficTotals()
+  private var journaledTraffic = TrafficTotals()
+  private val networkActiveListener = ConnectivityManager.OnNetworkActiveListener {
+    mainHandler.post { energyRollup.countRadioActive() }
+  }
   private var passiveMovementListener: LocationListener? = null
   private var lastBackgroundPosition: Location? = null
   private var lastBackgroundPositionAt = -1L
@@ -77,19 +92,50 @@ class LocationShareService : Service(), LocationListener {
       // Unreadable power preferences must not silently reactivate GPS.
       networkOnlyPolicy = true
       activeViewingBoostPolicy = false
-      backgroundIntervalMinutes = 5
+      backgroundIntervalMinutes = 10
       journal.record("location.policy.fallback", "reason=unreadable-preferences")
     } else {
       val desired = loaded.getOrNull()
       networkOnlyPolicy = desired?.optString("locationProvider") == "network-only"
       activeViewingBoostPolicy = desired?.optBoolean("activeViewingBoost", true) != false
-      backgroundIntervalMinutes = desired?.optInt("backgroundIntervalMinutes", 5)
-        ?.takeIf { it in setOf(1, 5, 10) } ?: 5
+      backgroundIntervalMinutes = desired?.optInt("backgroundIntervalMinutes", 10)
+        ?.takeIf { it in setOf(1, 5, 10) } ?: 10
     }
     // Only a policy transition must cancel a pending automatic/GPS one-shot fix.
     // Ordinary low-power sampler changes must preserve the first viewer's refresh.
     if (!wasNetworkOnly && networkOnlyPolicy) clearRefresh()
   }
+  /**
+   * Hourly per-UID energy rollup. Fields the platform does not expose are recorded as
+   * `unavailable`; counter resets stay unknown instead of becoming zero. No coordinates,
+   * peer identities, links or addresses are recorded.
+   */
+  private fun recordEnergyJournalIfDue() {
+    val now = System.currentTimeMillis()
+    if (energySnapshotAt >= 0L && now - energySnapshotAt < ENERGY_JOURNAL_INTERVAL_MS) return
+    val current = readUidEnergySnapshot(applicationContext, now)
+    val previous = energySnapshot
+    energySnapshot = current
+    energySnapshotAt = now
+    if (previous == null) return // The first sample establishes the baseline.
+    val deltas = uidEnergyDeltas(previous, current)
+    journal.record("energy.uid.net", formatUidEnergyNetwork(deltas))
+    journal.record("energy.uid.compute", formatUidEnergyCompute(deltas))
+    journal.record("radio.active", energyRollup.drainRadioActive())
+    for (line in energyRollup.drainLocationRequests()) journal.record("location.request", line)
+    val traffic = trafficDeltas(journaledTraffic, measuredTraffic)
+    journaledTraffic = measuredTraffic
+    if (traffic.opened + traffic.closed > 0L) {
+      journal.record("p2p.conn", formatTrafficConnections(traffic))
+    }
+    if (traffic.heartbeat + traffic.observation + traffic.receipt + traffic.closedMessages > 0L) {
+      journal.record("p2p.msg", formatTrafficMessages(traffic))
+    }
+    if (traffic.jsSubscribeRequests > 0L) {
+      journal.record("location.request.js", formatTrafficLocationRequests(traffic))
+    }
+  }
+
   /** Android may kill the process without invoking onDestroy; inspect the previous exit. */
   private fun recordPreviousProcessExit() {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
@@ -123,6 +169,10 @@ class LocationShareService : Service(), LocationListener {
     "follow-dial-failed-other",
   )
   private val safeDialFailureReasons = setOf("unreachable", "invalid", "expired", "revoked", "other")
+  /** Session lifecycle names plus the transport close reasons the runtime can report. */
+  private val safeConnectionCloseReasons = safeSessionKinds + setOf("local", "remote", "error")
+  // One shared five-minute tick: the journal heartbeat also drives background
+  // recovery so the WebView runtime needs no wake-up timer of its own.
   private val journalHeartbeat = object : Runnable {
     override fun run() {
       if (finishing) return
@@ -133,6 +183,8 @@ class LocationShareService : Service(), LocationListener {
       // snapshot silently exceeded that limit and dropped the entire heartbeat.
       journal.record("service.heartbeat", "owner=${receiverFence.snapshot().owner};online=${connectivityManager?.activeNetwork != null};idle=${power?.isDeviceIdleMode == true};saver=${power?.isPowerSaveMode == true};exempt=${power?.isIgnoringBatteryOptimizations(packageName) == true};restricted=${activity?.isBackgroundRestricted == true};watch=$watchRequested")
       journal.record("service.power.snapshot", powerConditionsSnapshot(applicationContext))
+      recordEnergyJournalIfDue()
+      queueCommand(JSONObject().put("type", "background-tick"))
       mainHandler.postDelayed(this, 300_000L)
     }
   }
@@ -260,8 +312,6 @@ class LocationShareService : Service(), LocationListener {
   private var refreshCancellation: CancellationSignal? = null
   private var refreshListener: LocationListener? = null
   private var refreshTimeout: Runnable? = null
-  private var consecutiveWatchStalls = 0
-  private var lastWatchdogGpsAt = -1L
   private var lastDozeRecoveryAt = -1L
 
   private fun requestPostDozeLocation() {
@@ -277,14 +327,11 @@ class LocationShareService : Service(), LocationListener {
     val gpsAllowed = !networkOnlyLocationRequested() && locationGrant(this) == "fine" &&
       LocationManager.GPS_PROVIDER in availableLocationProviders(
         getSystemService(LocationManager::class.java))
-    // A Doze transition is an explicit missed-update boundary. Use at most one
-    // GPS-preferred fix per 30 minutes; otherwise continue network-first.
-    val preferGps = gpsAllowed && shouldPreferGpsForStalledWatch(
-      appVisible, false, 2, now, lastWatchdogGpsAt,
-    )
+    // A Doze transition is an explicit missed-update boundary. Hidden tracking stays
+    // on the network provider; only the visible map may ask for a GPS-preferred fix.
+    val preferGps = gpsAllowed && appVisible
     lastDozeRecoveryAt = now
-    if (preferGps && !appVisible) lastWatchdogGpsAt = now
-    requestFreshLocation(preferGps = preferGps)
+    requestFreshLocation(preferGps = preferGps, reason = "doze")
   }
 
   private val watchFixTimeout = Runnable {
@@ -292,23 +339,8 @@ class LocationShareService : Service(), LocationListener {
       (appVisible || canPublishRequestedInBackground())) {
       journal.record("location.watch.timeout", "visible=$appVisible")
       if (refreshManager == null) {
-        consecutiveWatchStalls++
-        val now = SystemClock.elapsedRealtime()
-        val power = getSystemService(PowerManager::class.java)
-        val preferGps = shouldPreferGpsForStalledWatch(
-          appVisible,
-          power?.isPowerSaveMode == true || power?.isDeviceIdleMode == true,
-          consecutiveWatchStalls,
-          now,
-          lastWatchdogGpsAt,
-        )
-        if (preferGps && !appVisible && !networkOnlyLocationRequested() &&
-            locationGrant(this) == "fine" &&
-            LocationManager.GPS_PROVIDER in availableLocationProviders(
-              getSystemService(LocationManager::class.java))) {
-          lastWatchdogGpsAt = now
-        }
-        requestFreshLocation(preferGps = preferGps)
+        // A stalled hidden watch retries with a network one-shot; GPS is visible-only.
+        requestFreshLocation(preferGps = appVisible, reason = "watchdog")
       }
       scheduleWatchFixTimeout()
     }
@@ -316,7 +348,8 @@ class LocationShareService : Service(), LocationListener {
 
   private fun scheduleWatchFixTimeout() {
     mainHandler.removeCallbacks(watchFixTimeout)
-    val delay = if (appVisible) 30_000L else backgroundIntervalMinutes * 60_000L + 60_000L
+    // A stalled watch is retried one step after the interval it should have delivered.
+    val delay = if (appVisible) 30_000L else currentWatchIntervalMs + 60_000L
     mainHandler.postDelayed(watchFixTimeout, delay)
   }
 
@@ -334,6 +367,7 @@ class LocationShareService : Service(), LocationListener {
     receiverFence = ReceiverOwnershipFence(applicationContext)
     connectivityManager = getSystemService(ConnectivityManager::class.java)
     runCatching { connectivityManager?.registerDefaultNetworkCallback(networkCallback) }
+    runCatching { connectivityManager?.addDefaultNetworkActiveListener(networkActiveListener) }
     runCatching { registerReceiver(deviceLocationReceiver, IntentFilter().apply {
       addAction(LocationManager.MODE_CHANGED_ACTION)
       addAction(LocationManager.PROVIDERS_CHANGED_ACTION)
@@ -636,7 +670,6 @@ class LocationShareService : Service(), LocationListener {
   }
 
   private fun sendPosition(location: Location, type: String) {
-    consecutiveWatchStalls = 0
     // Passive fixes are opportunistic. Suppress jitter and frequent idle updates.
     if (!appVisible && activeViewingBoostUntil <= SystemClock.elapsedRealtime()) {
       if (lastViewerCount == 0) return
@@ -645,7 +678,7 @@ class LocationShareService : Service(), LocationListener {
       val moved = previous != null && location.distanceTo(previous) >=
         maxOf(50f, previous.accuracy, location.accuracy)
       if (previous != null && !moved && lastBackgroundPositionAt >= 0 &&
-        now - lastBackgroundPositionAt < backgroundIntervalMinutes * 60_000L) return
+        currentWatchIntervalMs > 0L && now - lastBackgroundPositionAt < currentWatchIntervalMs) return
       lastBackgroundPosition = location
       lastBackgroundPositionAt = now
     }
@@ -685,6 +718,7 @@ class LocationShareService : Service(), LocationListener {
     mainHandler.removeCallbacks(viewingBoostTimer)
     mainHandler.removeCallbacks(notificationClock)
     stopLocationUpdates()
+    runCatching { connectivityManager?.removeDefaultNetworkActiveListener(networkActiveListener) }
     runCatching { connectivityManager?.unregisterNetworkCallback(networkCallback) }
     runCatching { unregisterReceiver(restrictBackgroundReceiver) }
     runCatching { unregisterReceiver(deviceLocationReceiver) }
@@ -871,7 +905,7 @@ class LocationShareService : Service(), LocationListener {
         watchRequested = false
         stopLocationUpdates()
       }
-      "location-refresh" -> requestFreshLocation()
+      "location-refresh" -> requestFreshLocation(reason = "subscribe")
       "receiver-status" -> {
         val follows = parsed.optJSONObject("status")?.optJSONArray("following")
         var received = 0L
@@ -930,6 +964,32 @@ class LocationShareService : Service(), LocationListener {
             journal.record("sharing.session", "event=$event;active=${entry.optInt("activeSessions", 0).coerceAtLeast(0)}")
             lastJournalSessionSequence = sequence
           }
+        }
+        status.optJSONObject("diagnostics")?.optJSONObject("traffic")?.let { traffic ->
+          val connections = traffic.optJSONObject("connections")
+          val messages = traffic.optJSONObject("messages")
+          val reasons = linkedMapOf<String, Long>()
+          val reasonsArray = connections?.optJSONArray("reasons")
+          for (index in 0 until (reasonsArray?.length() ?: 0)) {
+            val entry = reasonsArray?.optJSONObject(index) ?: continue
+            val reason = entry.optString("reason")
+            if (reason in safeConnectionCloseReasons) {
+              reasons[reason] = entry.optLong("count", 0L).coerceAtLeast(0L)
+            }
+          }
+          measuredTraffic = TrafficTotals(
+            opened = connections?.optLong("opened", 0L) ?: 0L,
+            closed = connections?.optLong("closed", 0L) ?: 0L,
+            heartbeat = messages?.optLong("heartbeat", 0L) ?: 0L,
+            observation = messages?.optLong("observation", 0L) ?: 0L,
+            receipt = messages?.optLong("receipt", 0L) ?: 0L,
+            closedMessages = messages?.optLong("closed", 0L) ?: 0L,
+            medianLifetimeMs = connections?.optLong("medianLifetimeMs", -1L)
+              ?.takeIf { it >= 0L },
+            reasons = reasons,
+            jsSubscribeRequests = traffic.optJSONObject("locationRequests")
+              ?.optLong("subscribe", 0L) ?: 0L,
+          )
         }
         val shares = status.optJSONArray("shares")
         var viewers = 0
@@ -1050,23 +1110,34 @@ class LocationShareService : Service(), LocationListener {
       return
     }
     val sampling = samplingFor(lastShares)
+    val interval = watchIntervalFor(sampling, SystemClock.elapsedRealtime())
     val preferredProvider = preferredLocationProvider(lastShares)
     val manager = getSystemService(LocationManager::class.java)
     if (!appVisible && !networkOnlyPolicy &&
       LocationManager.NETWORK_PROVIDER !in availableLocationProviders(manager)) {
-      // Automatic prefers low-power network fixes, but an unavailable provider
-      // must not silently stop an authorized share on devices without GMS/NLP.
-      journal.record("location.provider.fallback", "reason=network-unavailable;target=gps")
+      // Hidden tracking is network-only: without the network provider it cannot
+      // publish at all, and no GPS fallback happens.
+      journal.record("location.provider.unavailable", "reason=network-unavailable;mode=hidden")
     }
     if (watchAndroidLocation(
       manager,
       this,
-      intervalFor(sampling),
+      interval,
       distanceFor(sampling),
       preferredProvider = preferredProvider,
-      allowFallback = !networkOnlyLocationRequested(),
+      allowFallback = appVisible && !networkOnlyLocationRequested(),
     )) {
       locationManager = manager
+      currentWatchIntervalMs = interval
+      energyRollup.countLocationRequest(
+        when {
+          appVisible -> "cadence"
+          sampling == "balanced" -> "boost"
+          interval < backgroundIntervalMinutes * 60_000L -> "decay"
+          else -> "cadence"
+        },
+        if (preferredProvider == LocationManager.GPS_PROVIDER) "gps" else "network",
+      )
       journal.record("location.watch.registered", "preferred=$preferredProvider;visible=$appVisible")
       scheduleWatchFixTimeout()
       if (!appVisible && sampling == "saver") {
@@ -1077,7 +1148,7 @@ class LocationShareService : Service(), LocationListener {
             movement, Looper.getMainLooper())
         }.isSuccess) passiveMovementListener = movement
       }
-      appliedSampling = "$sampling:$preferredProvider:${networkOnlyLocationRequested()}:$backgroundIntervalMinutes:$appVisible"
+      appliedSampling = "$sampling:$interval:$preferredProvider:${networkOnlyLocationRequested()}:$backgroundIntervalMinutes:$appVisible"
     } else {
       send(JSONObject().put("type", "location-error").put("code", 2))
     }
@@ -1092,6 +1163,7 @@ class LocationShareService : Service(), LocationListener {
     }
     passiveMovementListener = null
     locationManager = null
+    currentWatchIntervalMs = 0L
     appliedSampling = null
   }
 
@@ -1104,17 +1176,23 @@ class LocationShareService : Service(), LocationListener {
       .maxOfOrNull { it.optLong("activeViewingUntil", 0L) } ?: 0L
     val demandRemaining = (demandAt - nowWall).coerceIn(0L, 25_000L)
     val boostEnabled = activeViewingBoostPolicy
-    val allowed = boostEnabled && demandRemaining > 0L &&
-      power?.isPowerSaveMode != true && power?.isDeviceIdleMode != true &&
-      !lastPaused && canPublishRequestedInBackground()
+    val powerRestricted = power?.isPowerSaveMode == true || power?.isDeviceIdleMode == true
+    val publishAllowed = canPublishRequestedInBackground()
+    val allowed = boostEnabled && demandRemaining > 0L && !powerRestricted &&
+      !lastPaused && publishAllowed
+    decayLadderAllowed = boostEnabled && !powerRestricted && !lastPaused && publishAllowed
+    val previousBoostUntil = activeViewingBoostUntil
     activeViewingBoostUntil = viewingBudget.permittedUntil(
       nowElapsed, nowElapsed + demandRemaining, allowed,
     )
     mainHandler.removeCallbacks(viewingBoostTimer)
     if (activeViewingBoostUntil > nowElapsed) {
+      boostEndedAtElapsed = -1L
       mainHandler.postDelayed(viewingBoostTimer, activeViewingBoostUntil - nowElapsed)
       return "balanced"
     }
+    if (previousBoostUntil > 0L && boostEndedAtElapsed < 0L) boostEndedAtElapsed = nowElapsed
+    scheduleDecayStep(nowElapsed)
     if (!appVisible || power?.isPowerSaveMode == true || power?.isInteractive == false) return "saver"
     val publishing = shareObjects(shares).filter { it.isNull("paused") }
     val relevant = publishing.ifEmpty { shareObjects(shares) }
@@ -1139,9 +1217,29 @@ class LocationShareService : Service(), LocationListener {
     appVisible || (publishingShareCount(shares) > 0 && lastViewerCount > 0)
 
 
-  private fun intervalFor(sampling: String): Long =
-    if (!appVisible && sampling == "saver") backgroundIntervalMinutes * 60_000L
-    else if (sampling == "saver") SAVER_UPDATE_INTERVAL_MS else BALANCED_UPDATE_INTERVAL_MS
+  /**
+   * The hidden watch fades from the boost rate back to the configured cadence. A
+   * visible map keeps its normal sampling presets; the boost itself is balanced.
+   */
+  private fun watchIntervalFor(sampling: String, nowElapsed: Long): Long =
+    watchIntervalMs(
+      sampling = sampling,
+      appVisible = appVisible,
+      sinceBoostEndMs = if (boostEndedAtElapsed >= 0L) nowElapsed - boostEndedAtElapsed else null,
+      cadenceMs = backgroundIntervalMinutes * 60_000L,
+      ladderEnabled = decayLadderAllowed,
+      balancedMs = BALANCED_UPDATE_INTERVAL_MS,
+      saverMs = SAVER_UPDATE_INTERVAL_MS,
+    )
+
+  /** Re-run the policy pass at each remaining ladder step so the watch changes rate. */
+  private fun scheduleDecayStep(nowElapsed: Long) {
+    if (appVisible || boostEndedAtElapsed < 0L || !decayLadderAllowed) return
+    val sinceBoostEnd = nowElapsed - boostEndedAtElapsed
+    val cadence = backgroundIntervalMinutes * 60_000L
+    val next = BoostDecay.nextChangeAtMs(sinceBoostEnd, cadence) ?: return
+    if (next > sinceBoostEnd) mainHandler.postDelayed(viewingBoostTimer, next - sinceBoostEnd)
+  }
 
   private fun distanceFor(sampling: String): Float =
     if (!appVisible && sampling == "saver") 0f
@@ -1184,7 +1282,7 @@ class LocationShareService : Service(), LocationListener {
     if (!needsLocation(shares) || !permitted) {
       if (locationManager != null || refreshManager != null) stopLocationUpdates()
     } else if (watchRequested &&
-      (locationManager == null || appliedSampling != "$sampling:${preferredLocationProvider(shares)}:${networkOnlyLocationRequested()}:$backgroundIntervalMinutes:$appVisible")) {
+      (locationManager == null || appliedSampling != "$sampling:${watchIntervalFor(sampling, SystemClock.elapsedRealtime())}:${preferredLocationProvider(shares)}:${networkOnlyLocationRequested()}:$backgroundIntervalMinutes:$appVisible")) {
       stopLocationUpdates(cancelRefresh = false)
       startLocationUpdates()
     }
@@ -1234,7 +1332,7 @@ class LocationShareService : Service(), LocationListener {
     refreshManager = null
   }
 
-  private fun requestFreshLocation(preferGps: Boolean = false) {
+  private fun requestFreshLocation(preferGps: Boolean = false, reason: String = "subscribe") {
     if (!appVisible && !canPublishRequestedInBackground()) {
       journal.record("location.policy.fallback", "mode=refresh-foreground-only")
       return
@@ -1249,8 +1347,11 @@ class LocationShareService : Service(), LocationListener {
       preferGps || shareObjects(lastShares).any {
         it.isNull("paused") && it.optString("precision") == "exact" && appVisible
       },
+      appVisible,
     ) ?: return
-    journal.record("location.refresh", "provider=${if (provider == LocationManager.GPS_PROVIDER) "gps" else "network"}")
+    val providerName = if (provider == LocationManager.GPS_PROVIDER) "gps" else "network"
+    energyRollup.countLocationRequest(reason, providerName)
+    journal.record("location.refresh", "provider=$providerName")
     clearRefresh()
     refreshManager = manager
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {

@@ -67,6 +67,7 @@ const createNetworkDiagnostics =
   () => ({
     peerStatus: ctx.state.peerStatus,
     sessionEvents: ctx.sessionEvents,
+    traffic: ctx.traffic.snapshot(),
     connections: [
       ...new Set([...(ctx.handlerNode ? [ctx.handlerNode] : []), ...ctx.sourceNodes.values()]),
     ].flatMap((node) =>

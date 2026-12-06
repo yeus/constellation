@@ -70,6 +70,7 @@ import { recordStoppedViewer, STOP_NOTICE_RETENTION_MS } from './stopNotice.ts'
 
 import type { SharingState } from './sharingState.ts'
 import {
+  BACKGROUND_HEARTBEAT_INTERVAL_MS,
   HEARTBEAT_INTERVAL_MS,
   MAX_PENDING_VIEWER_APPROVALS_PER_SHARE,
   MAX_REMEMBERED_VIEWER_PEERS,
@@ -82,7 +83,10 @@ import {
   rememberRedeemedNonce,
   requireAuthorized,
   retryBackoffMs,
+  sessionHeartbeatIntervalMs,
   sessionSweepReason,
+  sourceHeartbeatIntervalMs,
+  subscribeShouldRefresh,
   viewerFingerprint,
 } from './sharingRuntimeHelpers.ts'
 
@@ -667,7 +671,10 @@ export const removeSession =
     for (const share of ctx.shares.values()) {
       if (share.sessions.delete(session)) removed = true
     }
-    if (removed) ctx.recordSessionEvent(reason)
+    if (removed) {
+      ctx.traffic.connectionClosed(reason, session.openedAt, Date.now())
+      ctx.recordSessionEvent(reason)
+    }
     ctx.publish()
   }
 
@@ -972,12 +979,21 @@ const handleRedeem = async (
     return { approvalPending: true as const, retryAfterMs: HEARTBEAT_INTERVAL_MS }
   await admitRedeemSession(ctx, session, candidate, request.viewerNonce)
   state.authorizedShare = candidate
+  const heartbeatIntervalMs = sourceHeartbeatIntervalMs({
+    visible: ctx.visible,
+    sessions: candidate.sessions,
+    now: Date.now(),
+  })
+  // The response is a hint for the viewer. The session itself tolerates the slow
+  // cadence until an authenticated heartbeat says the viewer is actively viewing,
+  // so a background viewer is never swept before its first 60 s heartbeat.
+  session.heartbeatIntervalMs = BACKGROUND_HEARTBEAT_INTERVAL_MS
   return {
     sessionId: session.sessionId!,
     expiresAt: candidate.capability.expiresAt,
     precision: disclosedPrecisionFor(candidate.precision),
     ...(candidate.name ? { sourceName: candidate.name } : {}),
-    heartbeatIntervalMs: HEARTBEAT_INTERVAL_MS,
+    heartbeatIntervalMs,
   }
 }
 
@@ -991,7 +1007,15 @@ const handleHeartbeat = (
   if (session.sessionId !== request.sessionId || !share.sessions.has(session)) {
     throw new Error('Share access denied.')
   }
+  ctx.traffic.message('heartbeat')
+  if (request.receipt) ctx.traffic.message('receipt')
+  // Re-evaluate the tolerated cadence from the viewer's own viewing signal so a
+  // source or viewer visibility change never inherits a stale redemption value.
+  session.heartbeatIntervalMs = sessionHeartbeatIntervalMs(request.viewing)
   session.lastHeartbeatAt = Date.now()
+  // The initial viewing heartbeat can arrive before the subscription exists, so it
+  // cannot set the sensor lease yet; keep a short signal for the subscribe gate.
+  if (request.viewing === true) session.viewingRequestedAt = session.lastHeartbeatAt
   // Authenticated, subscribed v3 peers may request a short sensor-rate lease.
   // A false or absent hint revokes it; disconnected streams are removed from the set.
   const lease =
@@ -1177,10 +1201,15 @@ const handleSensorSubscribe = async (
     }
   }
   if (
-    (ctx.visible || share.publication === 'background') &&
-    !ctx.paused &&
-    !sharePauseReason(share, ctx.networkRestriction)
+    subscribeShouldRefresh({
+      visible: ctx.visible,
+      paused: ctx.paused || Boolean(sharePauseReason(share, ctx.networkRestriction)),
+      activeViewingUntil: session.activeViewingUntil,
+      viewingRequestedAt: session.viewingRequestedAt,
+      now: Date.now(),
+    })
   ) {
+    ctx.traffic.locationRequest('subscribe')
     ctx.locationSource.refresh()
   }
   return { subscriptionId: session.subscriptionId }
@@ -1202,11 +1231,15 @@ const createSourceSession = (
   messagePort: ReturnType<typeof createProtocolMessagePort>,
   connection: { remotePeer: { toString: () => string } },
   receiptCapable: boolean,
+  onSend: (type: string) => void,
 ): SourceSession => ({
   peerId: connection.remotePeer.toString(),
   close: () => messagePort.close(),
   closeAfterFlush: () => messagePort.closeAfterFlush(),
-  send: messagePort.port.send,
+  send: (message) => {
+    onSend(message.type)
+    messagePort.port.send(message)
+  },
   receiptCapable,
   delivery: { pending: [], lastConfirmedAt: null },
   lastHeartbeatAt: Date.now(),
@@ -1225,7 +1258,12 @@ export const handleIncomingStream =
       stream,
       isV3 ? parseConstellationMessageV3 : parseConstellationMessage,
     )
-    const session = createSourceSession(messagePort, connection, isV3)
+    const session = createSourceSession(messagePort, connection, isV3, (type) => {
+      if (type === 'observation') ctx.traffic.message('observation')
+      else if (type === 'closed') ctx.traffic.message('closed')
+    })
+    session.openedAt = Date.now()
+    ctx.traffic.connectionOpened()
     const state: StreamState = {}
     const handlers = {
       share: {
@@ -1761,7 +1799,12 @@ const expireSweptShare = (ctx: SharingContext, share: SourceShare, now: number) 
 
 const sweepShareSessions = (ctx: SharingContext, share: SourceShare, now: number) => {
   for (const session of [...share.sessions]) {
-    const reason = sessionSweepReason(share.capability.expiresAt, session.lastHeartbeatAt, now)
+    const reason = sessionSweepReason(
+      share.capability.expiresAt,
+      session.lastHeartbeatAt,
+      now,
+      session.heartbeatIntervalMs,
+    )
     if (!reason) continue
     if (reason === 'expired' && session.sessionId) {
       session.send(
@@ -1892,7 +1935,7 @@ const pruneRecordedFollows = (ctx: SharingContext, now: number): boolean => {
   return changed
 }
 
-const sweepSharingState = (ctx: SharingContext) => {
+export const sweepSharingState = (ctx: SharingContext) => {
   const now = Date.now()
   for (const share of ctx.shares.values()) sweepShareSessions(ctx, share, now)
   sweepEndNotifications(ctx)

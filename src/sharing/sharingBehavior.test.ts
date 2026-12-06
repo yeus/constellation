@@ -9,7 +9,7 @@ test('Android defaults to background; other platforms default to foreground', ()
     network: 'always',
     locationProvider: 'automatic',
     activeViewingBoost: true,
-    backgroundIntervalMinutes: 5,
+    backgroundIntervalMinutes: 10,
   })
   assert.deepEqual(defaultSharingBehavior(false), {
     publication: 'foreground',
@@ -17,7 +17,7 @@ test('Android defaults to background; other platforms default to foreground', ()
     network: 'always',
     locationProvider: 'automatic',
     activeViewingBoost: true,
-    backgroundIntervalMinutes: 5,
+    backgroundIntervalMinutes: 10,
   })
 })
 test('global settings validate the existing policies without introducing link options', () => {

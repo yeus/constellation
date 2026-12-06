@@ -1,4 +1,4 @@
-import type { ShareSummary } from '../sharing/sharingContracts.ts'
+import type { PeerStatus, ShareSummary } from '../sharing/sharingContracts.ts'
 
 export const hasStalledDelivery = (
   shares: readonly {
@@ -63,6 +63,36 @@ export const receiverRecoveryOutcome = (
   follows: readonly { readonly connected: boolean }[],
 ): 'connected' | 'pending' =>
   follows.length > 0 && follows.every(({ connected }) => connected) ? 'connected' : 'pending'
+
+type StallShare = Parameters<typeof hasStalledDelivery>[0][number]
+
+export type BackgroundTickCommand =
+  | { readonly type: 'recover-background-sources'; readonly online: true; readonly stalled: true }
+  | { readonly type: 'recover-background-viewer'; readonly online: true; readonly force: false }
+
+/**
+ * The native journal heartbeat drives every periodic background recovery, so the
+ * runtime keeps no wake-up timer of its own between those five-minute ticks.
+ */
+export const backgroundTickCommands = (options: {
+  readonly online: boolean | undefined
+  readonly shares: readonly StallShare[]
+  readonly peerStatus: PeerStatus | undefined
+  readonly following: readonly { readonly connected: boolean }[]
+  readonly now: number
+}): readonly BackgroundTickCommand[] => {
+  if (!options.online) return []
+  const commands: BackgroundTickCommand[] = []
+  if (
+    hasStalledDelivery(options.shares, options.now) ||
+    (options.peerStatus === 'error' &&
+      options.shares.some((share) => share.publication === 'background'))
+  )
+    commands.push({ type: 'recover-background-sources', online: true, stalled: true })
+  if (options.following.some((entry) => !entry.connected))
+    commands.push({ type: 'recover-background-viewer', online: true, force: false })
+  return commands
+}
 
 // A network handoff can leave a viewer's transport appearing connected even
 // though it no longer carries data. Force one re-dial after a confirmed handoff;

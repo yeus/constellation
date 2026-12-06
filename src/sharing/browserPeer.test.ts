@@ -360,10 +360,12 @@ test('does not retry unrelated failures or retry an unreachable peer indefinitel
   assert.equal(attempts, 2)
 })
 
-test('private peers stay off public discovery and ping relays less often than libp2p defaults', () => {
+test('private peers stay off public discovery and stop waking the radio for liveness pings', () => {
   const options = privateBrowserPeerOptions(undefined)
   assert.equal(options.publicDiscovery, false)
   assert.deepEqual(options.relayAddrs, [])
-  // Authenticated sessions keep their own 10 s heartbeat; only transport liveness pings slow down.
-  assert.deepEqual(options.connectionMonitor, { pingInterval: 60_000 })
+  // Authenticated sessions keep their own heartbeat, so transport pings and the
+  // yamux keepalive would only wake the radio between meaningful messages.
+  assert.deepEqual(options.connectionMonitor, { pingInterval: 300_000 })
+  assert.equal(options.muxerKeepAliveIntervalMs, 0)
 })

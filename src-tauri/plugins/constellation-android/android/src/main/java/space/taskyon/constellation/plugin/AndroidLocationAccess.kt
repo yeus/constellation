@@ -25,38 +25,23 @@ internal fun availableLocationProviders(manager: LocationManager): List<String> 
 
 /**
  * Initial refresh is issued only by an authorized sensor subscription.
- * Exact sharing can request one GPS fix while the ongoing background watch
- * remains network-first; explicit network-only policy always excludes GPS.
+ * Exact sharing can request one GPS fix while visible; hidden tracking never asks
+ * for GPS, and explicit network-only policy always excludes it.
  */
 internal fun preferredOneShotLocationProvider(
   available: List<String>,
   networkOnly: Boolean,
   fineGranted: Boolean,
   exactShare: Boolean,
+  visible: Boolean,
 ): String? {
   val priority = when {
-    networkOnly -> listOf(LocationManager.NETWORK_PROVIDER)
+    networkOnly || !visible -> listOf(LocationManager.NETWORK_PROVIDER)
     fineGranted && exactShare -> listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
     else -> listOf(LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER)
   }
   return priority.firstOrNull { it in available }
 }
-
-/**
- * Prefer a low-power network one-shot while a background watch is stalled.
- * Request a GPS-preferred one-shot only after two misses and then at most
- * once per 30 minutes. The OS location grant and network-only policy still win.
- */
-internal fun shouldPreferGpsForStalledWatch(
-  visible: Boolean,
-  powerRestricted: Boolean,
-  consecutiveMisses: Int,
-  nowElapsed: Long,
-  lastGpsFallbackAt: Long,
-): Boolean =
-  visible || (!powerRestricted && consecutiveMisses >= 2 &&
-    (lastGpsFallbackAt < 0L ||
-      (nowElapsed >= lastGpsFallbackAt && nowElapsed - lastGpsFallbackAt >= 30 * 60_000L)))
 
 /** Doze exit can invalidate a background watch without any new native fix. */
 internal fun shouldRequestDozeRecoveryFix(

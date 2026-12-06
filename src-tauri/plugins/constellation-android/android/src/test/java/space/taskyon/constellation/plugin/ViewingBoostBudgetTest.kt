@@ -41,6 +41,25 @@ class ViewingBoostBudgetTest {
     assertEquals(0L, budget.permittedUntil(25_000L, 25_000L, true))
   }
 
+  @Test fun anExhaustedBudgetHandsTheWatchBackToTheDecayLadder() {
+    val budget = ViewingBoostBudget(windowMs = 600_000L, limitMs = 25_000L)
+    assertEquals(25_000L, budget.permittedUntil(0L, 25_000L, true))
+    assertEquals(0L, budget.permittedUntil(25_000L, 50_000L, true))
+    // While a lease is permitted the watch stays balanced; after it ends the ladder starts.
+    assertEquals(
+      15_000L,
+      watchIntervalMs("balanced", false, null, 600_000L, true, 15_000L, 30_000L),
+    )
+    assertEquals(
+      30_000L,
+      watchIntervalMs("saver", false, 0L, 600_000L, true, 15_000L, 30_000L),
+    )
+    assertEquals(
+      600_000L,
+      watchIntervalMs("saver", false, 0L, 600_000L, false, 15_000L, 30_000L),
+    )
+  }
+
   @Test fun absentRenewalEndsAtTheAuthenticatedLeaseDeadline() {
     val budget = ViewingBoostBudget()
     assertEquals(25_000L, budget.permittedUntil(0L, 25_000L, true))

@@ -98,7 +98,7 @@ export const createBackgroundViewer = (options: {
     },
     save: async (state) => options.store.save(viewerPrivateState(state)),
   }
-  const runtime = createSharingRuntime(location, undefined, restrictedStore, 'local')
+  const runtime = createSharingRuntime(location, undefined, restrictedStore, 'local', 'manual')
   runtime.setVisible(false, false)
   const unsubscribe = runtime.subscribe((state) => {
     const dialFailures = runtime

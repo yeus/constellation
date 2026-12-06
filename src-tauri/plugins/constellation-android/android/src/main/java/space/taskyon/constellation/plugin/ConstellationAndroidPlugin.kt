@@ -78,7 +78,7 @@ class SharingBehaviorPayload {
   var network: String = ""
   var locationProvider: String = "automatic"
   var activeViewingBoost: Boolean = true
-  var backgroundIntervalMinutes: Int = 5
+  var backgroundIntervalMinutes: Int = 10
 }
 
 @InvokeArg
@@ -213,7 +213,10 @@ class ConstellationAndroidPlugin(private val activity: Activity) : Plugin(activi
         .put("notifications", NotificationManagerCompat.from(activity).areNotificationsEnabled() &&
           (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
             ContextCompat.checkSelfPermission(activity, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED))
-        .put("servicesEnabled", locationManager.isLocationEnabled))
+        .put("servicesEnabled", locationManager.isLocationEnabled)
+        .put("networkProviderEnabled", runCatching {
+          locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
+        }.getOrDefault(false)))
       .put("devicePolicies", JSONObject()
         .put("batteryOptimizationExempt", power?.isIgnoringBatteryOptimizations(activity.packageName) ?: false)
         .put("powerSaverEnabled", power?.isPowerSaveMode ?: false)

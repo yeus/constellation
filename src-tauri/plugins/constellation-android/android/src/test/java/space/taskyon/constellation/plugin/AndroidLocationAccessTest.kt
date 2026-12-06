@@ -9,47 +9,57 @@ import org.junit.Test
 class AndroidLocationAccessTest {
   private val providers = listOf(LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER)
 
-  @Test fun authorizedExactOneShotUsesGpsWhileNetworkWatchRemainsPreferred() {
+  @Test fun authorizedExactOneShotUsesGpsOnlyWhileTheMapIsVisible() {
     assertEquals(
       LocationManager.GPS_PROVIDER,
-      preferredOneShotLocationProvider(providers, networkOnly = false, fineGranted = true, exactShare = true),
+      preferredOneShotLocationProvider(providers, networkOnly = false, fineGranted = true, exactShare = true, visible = true)
     )
     assertEquals(
       LocationManager.NETWORK_PROVIDER,
-      preferredOneShotLocationProvider(providers, networkOnly = false, fineGranted = true, exactShare = false),
+      preferredOneShotLocationProvider(providers, networkOnly = false, fineGranted = true, exactShare = true, visible = false)
+    )
+    assertEquals(
+      LocationManager.NETWORK_PROVIDER,
+      preferredOneShotLocationProvider(providers, networkOnly = false, fineGranted = true, exactShare = false, visible = true)
     )
   }
 
   @Test fun explicitNetworkOnlyAndCoarsePermissionsNeverChooseGpsForExact() {
     assertEquals(
       LocationManager.NETWORK_PROVIDER,
-      preferredOneShotLocationProvider(providers, networkOnly = true, fineGranted = true, exactShare = true),
+      preferredOneShotLocationProvider(providers, networkOnly = true, fineGranted = true, exactShare = true, visible = true)
     )
     assertEquals(
       LocationManager.NETWORK_PROVIDER,
-      preferredOneShotLocationProvider(providers, networkOnly = false, fineGranted = false, exactShare = true),
+      preferredOneShotLocationProvider(providers, networkOnly = false, fineGranted = false, exactShare = true, visible = true)
     )
     assertEquals(
       null,
-      preferredOneShotLocationProvider(listOf(LocationManager.GPS_PROVIDER), networkOnly = true, fineGranted = true, exactShare = true),
+      preferredOneShotLocationProvider(listOf(LocationManager.GPS_PROVIDER), networkOnly = true, fineGranted = true, exactShare = true, visible = true)
     )
   }
 
   @Test fun missingGpsFallsBackToNetworkForAnExactOneShot() {
     assertEquals(
       LocationManager.NETWORK_PROVIDER,
-      preferredOneShotLocationProvider(listOf(LocationManager.NETWORK_PROVIDER), networkOnly = false, fineGranted = true, exactShare = true),
+      preferredOneShotLocationProvider(listOf(LocationManager.NETWORK_PROVIDER), networkOnly = false, fineGranted = true, exactShare = true, visible = true)
     )
   }
 
-  @Test fun backgroundWatchdogTriesNetworkBeforeRateLimitedGpsFallback() {
-    val thirtyMinutes = 30 * 60_000L
-    assertFalse(shouldPreferGpsForStalledWatch(false, false, 1, 0L, -1L))
-    assertTrue(shouldPreferGpsForStalledWatch(false, false, 2, 100_000L, -1L))
-    assertFalse(shouldPreferGpsForStalledWatch(false, false, 10, thirtyMinutes - 1, 0L))
-    assertTrue(shouldPreferGpsForStalledWatch(false, false, 10, thirtyMinutes, 0L))
-    assertFalse(shouldPreferGpsForStalledWatch(false, true, 10, thirtyMinutes, -1L))
-    assertTrue(shouldPreferGpsForStalledWatch(true, true, 1, 0L, -1L))
+  @Test fun hiddenTrackingNeverChoosesGpsForAStalledWatchOrRefresh() {
+    // Hidden tracking publishes network-only positions even for exact shares and fine grants.
+    assertEquals(
+      LocationManager.NETWORK_PROVIDER,
+      preferredOneShotLocationProvider(providers, networkOnly = false, fineGranted = true, exactShare = true, visible = false)
+    )
+    assertEquals(
+      LocationManager.NETWORK_PROVIDER,
+      preferredOneShotLocationProvider(providers, networkOnly = false, fineGranted = true, exactShare = false, visible = false)
+    )
+    assertEquals(
+      null,
+      preferredOneShotLocationProvider(listOf(LocationManager.GPS_PROVIDER), networkOnly = false, fineGranted = true, exactShare = true, visible = false)
+    )
   }
 
   @Test fun dozeExitRefreshRequiresAuthorizedWatchAndHasAMonotonicCooldown() {
@@ -65,11 +75,11 @@ class AndroidLocationAccessTest {
   @Test fun allWatchdogFallbacksRespectExplicitNetworkOnlyPermission() {
     assertEquals(
       LocationManager.NETWORK_PROVIDER,
-      preferredOneShotLocationProvider(providers, networkOnly = true, fineGranted = true, exactShare = true),
+      preferredOneShotLocationProvider(providers, networkOnly = true, fineGranted = true, exactShare = true, visible = true)
     )
     assertEquals(
       LocationManager.NETWORK_PROVIDER,
-      preferredOneShotLocationProvider(providers, networkOnly = true, fineGranted = true, exactShare = false),
+      preferredOneShotLocationProvider(providers, networkOnly = true, fineGranted = true, exactShare = false, visible = true)
     )
   }
 }

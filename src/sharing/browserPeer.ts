@@ -120,15 +120,17 @@ const RELAY_CONNECT_TIMEOUT_MS = 10_000
 
 /**
  * Private capability peers never join public discovery and choose relays themselves.
- * libp2p pings every connection each 10 s by default, which keeps mobile radios awake;
- * authenticated sessions already detect loss through their own 10 s heartbeat.
+ * libp2p pings every connection each 10 s and yamux keeps its own 30 s keepalive by
+ * default, which keeps mobile radios awake; authenticated sessions already detect loss
+ * through their own heartbeat, so pings run every five minutes and yamux is quiet.
  */
 export const privateBrowserPeerOptions = (privateKey: PrivateKey | undefined) => ({
   logNamespaces: '',
   privateKey,
   publicDiscovery: false,
   relayAddrs: [],
-  connectionMonitor: { pingInterval: 60_000 },
+  connectionMonitor: { pingInterval: 300_000 },
+  muxerKeepAliveIntervalMs: 0,
 })
 
 const startPrivateBrowserPeerOnce = async (

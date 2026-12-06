@@ -30,6 +30,8 @@ export const AndroidSharingSetup = z.object({
     background: z.boolean(),
     notifications: z.boolean(),
     servicesEnabled: z.boolean(),
+    /** GrapheneOS-style builds can ship without a network location provider. */
+    networkProviderEnabled: z.boolean().optional(),
   }),
   devicePolicies: z
     .object({

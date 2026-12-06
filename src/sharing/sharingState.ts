@@ -1,4 +1,5 @@
 import type { MapCamera } from '../map/mapCamera.ts'
+import { createTrafficCounters } from '../diagnostics/trafficCounters.ts'
 import type { PrivateKey } from '@libp2p/interface'
 import type { BrowserLibp2pNode } from '@taskyon/p2p-core/browser'
 import type { BrowserLocationSource } from '../location/browser.ts'
@@ -123,6 +124,7 @@ const createRuntimeFlags = () => {
   let pendingSharingBehavior: SharingBehavior | undefined
   let networkRestriction: NetworkRestriction | undefined
   return {
+    traffic: createTrafficCounters(),
     retryingStopNotices,
     stopRetryAt,
     stopRetryFailures,

@@ -29,12 +29,8 @@ test('visible map acquires location independently of viewer demand; hidden idle 
 test('stalled native watch retries with bounded one-shot and routes result to existing observer', () => {
   const bridge = fs.readFileSync('src/android/backgroundEntry.ts', 'utf8')
   const map = fs.readFileSync('src/views/MapView.vue', 'utf8')
-  assert.match(service, /requestFreshLocation\(preferGps = preferGps\)/)
-  assert.match(service, /shouldPreferGpsForStalledWatch\(/)
-  assert.match(service, /consecutiveWatchStalls\+\+/)
-  assert.match(service, /consecutiveWatchStalls = 0/)
-  assert.match(location, /consecutiveMisses >= 2/)
-  assert.match(location, /nowElapsed - lastGpsFallbackAt >= 30 \* 60_000L/)
+  assert.match(service, /requestFreshLocation\(preferGps = appVisible, reason = "watchdog"\)/)
+  // A stalled hidden watch asks for a network one-shot only; GPS is visible-only.
   assert.match(service, /isDeviceIdleMode == true/)
   assert.match(service, /mainHandler\.removeCallbacks\(watchFixTimeout\)/)
   assert.match(service, /mainHandler\.postDelayed\(timeout, 20_000L\)/)
@@ -50,9 +46,9 @@ test('leaving Doze requests a bounded fresh fix for authorized background viewer
   assert.match(service, /shouldRequestDozeRecoveryFix\(/)
   assert.match(service, /power\?\.isPowerSaveMode != true/)
   assert.match(service, /lastDozeRecoveryAt = now/)
-  assert.match(service, /if \(preferGps && !appVisible\) lastWatchdogGpsAt = now/)
+  assert.match(service, /val preferGps = gpsAllowed && appVisible/)
   assert.match(location, /nowElapsed - lastRefreshAt >= 60_000L/)
-  assert.match(service, /requestFreshLocation\(preferGps = preferGps\)/)
+  assert.match(service, /requestFreshLocation\(preferGps = preferGps, reason = "doze"\)/)
 })
 
 test('background sharing watches only one provider; precise grants select GPS only for exact shares', () => {
@@ -65,13 +61,14 @@ test('background sharing watches only one provider; precise grants select GPS on
   assert.match(service, /onProviderDisabled\(provider: String\)/)
 })
 
-test('background sampling defaults to five minutes and uses passive movement detection', () => {
-  assert.match(behavior, /backgroundIntervalMinutes: 5/)
-  assert.match(service, /private var backgroundIntervalMinutes = 5/)
+test('background sampling defaults to ten minutes and uses passive movement detection', () => {
+  assert.match(behavior, /backgroundIntervalMinutes: 10/)
+  assert.match(service, /private var backgroundIntervalMinutes = 10/)
   assert.match(service, /backgroundIntervalMinutes \* 60_000L/)
   assert.match(service, /LocationManager\.PASSIVE_PROVIDER, 30_000L, 50f/)
   assert.match(service, /maxOf\(50f, previous\.accuracy, location\.accuracy\)/)
-  assert.match(service, /reason=network-unavailable;target=gps/)
+  // Hidden tracking is network-only, so the journal records an unavailable provider, never a GPS fallback.
+  assert.match(service, /location\.provider\.unavailable", "reason=network-unavailable;mode=hidden/)
   assert.match(service, /it\.optString\("precision"\) == "exact" && appVisible/)
   assert.match(service, /networkOnlyLocationRequested\(\): Boolean = networkOnlyPolicy/)
 })
@@ -98,7 +95,8 @@ test('GPS diagnostics coalesce disk writes without dropping per-provider counts'
     service,
     /if \(!appVisible && activeViewingBoostUntil <= SystemClock\.elapsedRealtime\(\)\)/,
   )
-  assert.match(service, /lastBackgroundPositionAt < backgroundIntervalMinutes \* 60_000L/)
+  // The hidden send filter follows the current decay step, not the configured cadence.
+  assert.match(service, /now - lastBackgroundPositionAt < currentWatchIntervalMs/)
   assert.match(service, /recordLocationFix\(type\)\s+send\(JSONObject\(\)/)
   assert.match(service, /override fun onDestroy\(\) \{\n {4}flushLocationFixJournal\(\)/)
 })
@@ -107,11 +105,14 @@ test('network-only option never falls back to GPS for background watches or fres
   assert.match(behavior, /locationProvider: z.enum\(\['automatic', 'network-only'\]\).optional\(\)/)
   assert.match(location, /allowFallback: Boolean = true/)
   assert.match(location, /if \(allowFallback\) providers.filter/)
-  assert.match(service, /allowFallback = !networkOnlyLocationRequested\(\)/)
+  assert.match(service, /allowFallback = appVisible && !networkOnlyLocationRequested\(\)/)
   assert.match(
     service,
     /networkOnlyLocationRequested\(\),\s*locationGrant\(this\) == "fine",\s*preferGps \|\| shareObjects\(lastShares\)/,
   )
+  // Hidden tracking never asks the platform for GPS, even for an exact share.
+  assert.match(location, /networkOnly \|\| !visible ->/)
+  assert.match(service, /appVisible,\s*\) \?: return/)
 })
 
 test('hidden background mode always selects saver regardless of screen being on', () => {
@@ -146,7 +147,10 @@ test('active-viewing boosts require a sourced, bounded, authenticated P2P lease'
   assert.match(budget, /windowMs: Long = 1_200_000L/)
   assert.match(budget, /limitMs: Long = 600_000L/)
   assert.match(service, /viewingBudget\.permittedUntil/)
-  assert.match(service, /power\?\.isDeviceIdleMode != true/)
+  assert.match(
+    service,
+    /powerRestricted = power\?\.isPowerSaveMode == true \|\| power\?\.isDeviceIdleMode == true/,
+  )
   assert.match(service, /mainHandler\.postDelayed\(viewingBoostTimer/)
   assert.match(map, /synchronizeActiveViewing/)
   assert.match(map, /@user-pan="selectedFollowId = undefined"/)
@@ -157,4 +161,47 @@ test('a source can opt out, and network-only never enables GPS in a boost', () =
   assert.match(behavior, /activeViewingBoost: z\.boolean\(\)\.optional\(\)/)
   assert.match(service, /optBoolean\("activeViewingBoost", true\) != false/)
   assert.match(service, /!networkOnlyLocationRequested\(\) && locationGrant\(this\) == "fine"/)
+})
+
+test('network location availability is part of the saved sharing readiness', () => {
+  const plugin = fs.readFileSync(android + 'ConstellationAndroidPlugin.kt', 'utf8')
+  const settings = fs.readFileSync('src/components/SettingsSheet.vue', 'utf8')
+  const setup = fs.readFileSync('src/android/backgroundSharing.ts', 'utf8')
+  assert.match(plugin, /networkProviderEnabled/)
+  assert.match(plugin, /var backgroundIntervalMinutes: Int = 10/)
+  assert.match(setup, /networkProviderEnabled: z\.boolean\(\)\.optional\(\)/)
+  assert.match(settings, /label: 'Network location'/)
+  assert.match(settings, /background positions pause while the app is closed/)
+})
+
+test('active-viewing boosts fade back to the cadence in bounded steps', () => {
+  const decay = fs.readFileSync(android + 'BoostDecay.kt', 'utf8')
+  const decayTest = fs.readFileSync(
+    'src-tauri/plugins/constellation-android/android/src/test/java/space/taskyon/constellation/plugin/BoostDecayTest.kt',
+    'utf8',
+  )
+  const policy = fs.readFileSync(android + 'LocationWatchPolicy.kt', 'utf8')
+  const policyTest = fs.readFileSync(
+    'src-tauri/plugins/constellation-android/android/src/test/java/space/taskyon/constellation/plugin/LocationWatchPolicyTest.kt',
+    'utf8',
+  )
+  assert.match(decay, /const val BOOST_INTERVAL_MS = 15_000L/)
+  assert.match(decay, /2 \* 60_000L to 30_000L/)
+  assert.match(decay, /5 \* 60_000L to 60_000L/)
+  assert.match(decay, /11 \* 60_000L to 120_000L/)
+  assert.match(decay, /21 \* 60_000L to 300_000L/)
+  // The service delegates interval selection to a pure policy function with JVM tests.
+  assert.match(service, /watchIntervalMs\(\s+sampling = sampling,/)
+  assert.match(policy, /return BoostDecay\.intervalMs\(sinceBoostEndMs, cadenceMs, ladderEnabled\)/)
+  assert.match(service, /BoostDecay\.nextChangeAtMs\(sinceBoostEnd, cadence\)/)
+  assert.match(service, /private var decayLadderAllowed = false/)
+  assert.match(service, /decayLadderAllowed = boostEnabled && !powerRestricted/)
+  assert.match(service, /boostEndedAtElapsed = -1L/)
+  assert.match(service, /private fun scheduleDecayStep\(nowElapsed: Long\)/)
+  assert.match(service, /currentWatchIntervalMs = interval/)
+  assert.match(service, /appliedSampling = "\$sampling:\$interval:/)
+  assert.match(decayTest, /theLadderFadesInFiveSteps/)
+  assert.match(decayTest, /restrictedOrDisabledBoostsSkipStraightToTheCadence/)
+  assert.match(policyTest, /hiddenBoostUsesTheBalancedPresetAndThenTheLadder/)
+  assert.match(policyTest, /restrictedOrDisabledBoostsUseTheCadenceImmediately/)
 })

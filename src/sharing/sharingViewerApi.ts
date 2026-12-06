@@ -54,7 +54,13 @@ import { type PendingStopNotice } from './privateStore.ts'
 
 import type { SharingContext } from './sharingContext.ts'
 import { randomVividPeerColor } from '../identity/peerColor.ts'
-import { LOCATION_SENSOR_ID, randomToken, viewerFingerprint } from './sharingRuntimeHelpers.ts'
+import {
+  LOCATION_SENSOR_ID,
+  followHeartbeatDelayMs,
+  randomToken,
+  shouldSendInitialViewingHeartbeat,
+  viewerFingerprint,
+} from './sharingRuntimeHelpers.ts'
 
 export const createViewerApi = (
   ctx: SharingContext,
@@ -278,6 +284,7 @@ const createBlockViewer =
     }
     for (const session of sessions) {
       share.sessions.delete(session)
+      ctx.traffic.connectionClosed('blocked', session.openedAt, Date.now())
       if (session.sessionId) {
         session.send(
           constellationProtocolV2.streams['share.sessions'].closed.parse({
@@ -559,8 +566,13 @@ type FollowState = {
   pendingObservation: unknown
   awaitingFirstObservation: boolean
   unsubscribe?: () => void
-  heartbeat?: number
+  heartbeat?: FollowHeartbeat
   close?: FollowCloser
+  openedAt?: number
+}
+
+interface FollowHeartbeat {
+  stop: () => void
 }
 
 const prepareAcceptance = async (ctx: SharingContext, url: string, options: AcceptShareOptions) => {
@@ -896,6 +908,7 @@ const receiveFollowMessage = (
 ) => {
   const closed = constellationProtocolV2.streams['share.sessions'].closed.safeParse(message)
   if (closed.success && closed.data.sessionId === session.sessionId) {
+    ctx.traffic.message('closed')
     receiveClosedMessage(ctx, state, session, closed.data)
     return
   }
@@ -927,12 +940,14 @@ const startFollowHeartbeat = (
   ctx: SharingContext,
   state: FollowState,
   session: ActiveFollowSession,
-) => {
+): FollowHeartbeat => {
+  let timer: number | undefined
+  const activelyViewing = () => state.isV3 && ctx.activeViewingShareId === state.capability.shareId
   const sendHeartbeat = () => {
     void state.client.share
       .heartbeat({
         sessionId: session.sessionId,
-        ...(state.isV3 ? { viewing: ctx.activeViewingShareId === state.capability.shareId } : {}),
+        ...(state.isV3 ? { viewing: activelyViewing() } : {}),
         ...(state.isV3 && state.lastAccepted ? { receipt: state.lastAccepted } : {}),
       })
       .catch(() => {
@@ -943,20 +958,35 @@ const startFollowHeartbeat = (
         void state.messagePort.close()
       })
   }
+  const schedule = () => {
+    timer = window.setTimeout(
+      () => {
+        sendHeartbeat()
+        schedule()
+      },
+      followHeartbeatDelayMs(session.heartbeatIntervalMs, activelyViewing()),
+    )
+  }
   ctx.activeViewingSenders.set(state.capability.shareId, sendHeartbeat)
-  if (ctx.activeViewingShareId === state.capability.shareId) sendHeartbeat()
-  return window.setInterval(sendHeartbeat, session.heartbeatIntervalMs)
+  if (activelyViewing()) sendHeartbeat()
+  schedule()
+  return {
+    stop: () => {
+      if (timer !== undefined) window.clearTimeout(timer)
+      timer = undefined
+    },
+  }
 }
 
 const createFollowCloser =
   (
     state: FollowState,
     session: ActiveFollowSession,
-    heartbeat: number,
+    heartbeat: FollowHeartbeat,
     unsubscribe: () => void,
   ): FollowCloser =>
   async (explicit = false, eventId) => {
-    window.clearInterval(heartbeat)
+    heartbeat.stop()
     unsubscribe()
     try {
       if (explicit) {
@@ -1071,12 +1101,14 @@ const onFollowClosed =
     ctx: SharingContext,
     state: FollowState,
     close: FollowCloser,
-    heartbeat: number,
+    heartbeat: FollowHeartbeat,
     unsubscribe: () => void,
   ) =>
   (result: FollowCloseResult) => {
-    window.clearInterval(heartbeat)
+    heartbeat.stop()
     unsubscribe()
+    ctx.traffic.connectionClosed(result.reason, state.openedAt, Date.now())
+    state.openedAt = undefined
     if (ctx.viewerClosers.get(state.capability.shareId) !== close) return
     ctx.viewerClosers.delete(state.capability.shareId)
     ctx.activeViewingSenders.delete(state.capability.shareId)
@@ -1112,6 +1144,19 @@ const activateFollow = async (
   if (hasEndedPeerShare(ctx.oldSeeing.values(), state.capability.shareId)) {
     unsubscribe()
     throw new Error('This location link has ended.')
+  }
+  if (
+    shouldSendInitialViewingHeartbeat(
+      state.isV3,
+      ctx.activeViewingShareId,
+      state.capability.shareId,
+    )
+  ) {
+    // The source only learns about active viewing from a heartbeat. Send it before the
+    // subscription so the first subscribe already qualifies for a fresh fix.
+    await state.client.share
+      .heartbeat({ sessionId: session.sessionId, viewing: true })
+      .catch(() => undefined)
   }
   await subscribeFollow(ctx, state)
   const heartbeat = startFollowHeartbeat(ctx, state, session)
@@ -1176,6 +1221,8 @@ const createAcceptShare =
         return
       }
       applyActiveFollow(ctx, state, session)
+      state.openedAt = Date.now()
+      ctx.traffic.connectionOpened()
       await activateFollow(ctx, state, session)
     } catch (error) {
       await rollbackAcceptedFollow(ctx, state)

@@ -48,7 +48,7 @@
         Background location interval
         <select
           aria-label="Background location interval"
-          :value="draft.backgroundIntervalMinutes ?? 5"
+          :value="draft.backgroundIntervalMinutes ?? 10"
           @change="
             changeDraft({
               ...draft,
@@ -60,8 +60,8 @@
           "
         >
           <option :value="1">Every 1 minute</option>
-          <option :value="5">Every 5 minutes (default)</option>
-          <option :value="10">Every 10 minutes</option>
+          <option :value="5">Every 5 minutes</option>
+          <option :value="10">Every 10 minutes (default)</option>
         </select>
       </label>
       <p v-if="isAndroid" class="field-help">
@@ -336,6 +336,14 @@ const policyRows = computed(() => {
       target: 'device-location',
       status: permissions?.servicesEnabled ? 'Enabled' : 'Disabled',
       warning: !permissions?.servicesEnabled,
+    },
+    {
+      label: 'Network location',
+      target: 'device-location',
+      status: permissions?.networkProviderEnabled
+        ? 'Available'
+        : 'Unavailable — background positions pause while the app is closed',
+      warning: !permissions?.networkProviderEnabled,
     },
     {
       label: 'Notifications',

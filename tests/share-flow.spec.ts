@@ -1356,7 +1356,7 @@ test('Android sharing preferences stay editable with missing permissions and sho
             container.dataset.publication = behavior.publication
             container.dataset.battery = behavior.battery
             container.dataset.network = behavior.network
-            container.dataset.interval = String(behavior.backgroundIntervalMinutes ?? 5)
+            container.dataset.interval = String(behavior.backgroundIntervalMinutes ?? 10)
             state.error = 'Synthetic save failure; retry is available.'
           },
         }),

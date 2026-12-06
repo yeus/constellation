@@ -30,8 +30,15 @@ export const createSharingRuntime = (
   shareBaseUrl = window.location.origin + window.location.pathname,
   store?: PrivateStateStore,
   returnShareReceiver: 'local' | 'external' = 'local',
+  sweep: 'interval' | 'manual' = 'interval',
 ): SharingRuntime => {
-  const context = createSharingContext(locationSource, shareBaseUrl, store, returnShareReceiver)
+  const context = createSharingContext(
+    locationSource,
+    shareBaseUrl,
+    store,
+    returnShareReceiver,
+    sweep,
+  )
   const runtime = createSharingApi(context)
   context.runtimeApi = runtime
   return runtime

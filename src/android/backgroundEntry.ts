@@ -5,7 +5,7 @@ import {
   type BackgroundReturnCommand,
 } from './backgroundReturnCommand.ts'
 import {
-  hasStalledDelivery,
+  backgroundTickCommands,
   hasRecentAuthenticatedViewer,
   shouldAttemptTransportRecovery,
   shouldSignalIdleAfterShareUpdate,
@@ -116,6 +116,7 @@ type BackgroundCommand =
       readonly force?: boolean
     }
   | { readonly type: 'set-visible'; readonly visible: boolean }
+  | { readonly type: 'background-tick' }
   | { readonly type: 'set-active-viewing'; readonly shareId: string | null }
   | { readonly type: 'block-viewer'; readonly shareId: string; readonly fingerprint: string }
   | {
@@ -250,7 +251,13 @@ const createBackgroundEntryState = (): BackgroundEntryState => {
     },
   })
   const store = createStoreState()
-  const runtime = createSharingRuntime(location, undefined, createPrivateStore(store), 'external')
+  const runtime = createSharingRuntime(
+    location,
+    undefined,
+    createPrivateStore(store),
+    'external',
+    'manual',
+  )
   runtime.setVisible(false, false)
   runtime.setNetworkState('unknown')
   return {
@@ -708,6 +715,7 @@ const runCommand = async (
   command: BackgroundCommand,
 ): Promise<void> => {
   if (handleTransientCommand(state, command)) return
+  if (command.type === 'background-tick') return runBackgroundTick(state)
   if (command.type === 'set-active-viewing') {
     state.activeViewingShareId = command.shareId
     state.viewer?.runtime.setActiveViewing(command.shareId)
@@ -743,30 +751,28 @@ const enqueueCommand = (state: BackgroundEntryState, encoded: string): void => {
     })
 }
 
+/**
+ * The native journal heartbeat is the only periodic background wake-up. Recovery
+ * decisions for stalled sources and disconnected saved follows run together here.
+ */
+const runBackgroundTick = (state: BackgroundEntryState): void => {
+  // One sweep per native tick replaces the runtime's own 10 s timer in the background.
+  state.runtime.sweep()
+  state.viewer?.runtime.sweep()
+  for (const command of backgroundTickCommands({
+    online: state.networkOnline,
+    shares: state.latestState?.shares ?? [],
+    peerStatus: state.latestState?.peerStatus,
+    following: state.latestViewer?.following ?? [],
+    now: Date.now(),
+  }))
+    enqueueCommand(state, JSON.stringify(command))
+}
+
 const start = (): void => {
   const state = createBackgroundEntryState()
   window.__constellationBackgroundCommand = (encoded) => enqueueCommand(state, encoded)
   state.runtime.subscribe((next) => report(state, next))
-  window.setInterval(() => {
-    const now = Date.now()
-    if (!state.networkOnline) return
-    if (
-      hasStalledDelivery(state.latestState?.shares ?? [], now) ||
-      (state.latestState?.peerStatus === 'error' &&
-        state.latestState.shares.some((share) => share.publication === 'background'))
-    ) {
-      enqueueCommand(
-        state,
-        JSON.stringify({ type: 'recover-background-sources', online: true, stalled: true }),
-      )
-    }
-    if (state.latestViewer?.following.some((entry) => !entry.connected)) {
-      enqueueCommand(
-        state,
-        JSON.stringify({ type: 'recover-background-viewer', online: true, force: false }),
-      )
-    }
-  }, 60_000)
   void state.runtime
     .initialize()
     .catch((error) => sendError(state, error, 'Could not restore protected sharing state.'))

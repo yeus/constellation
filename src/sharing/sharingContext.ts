@@ -16,6 +16,7 @@ export const createSharingContext = (
   shareBaseUrl: string,
   store: PrivateStateStore | undefined,
   returnShareReceiver: 'local' | 'external',
+  sweep: 'interval' | 'manual',
 ): SharingContext => {
   const state = createSharingState(locationSource, store)
   const ctx = {
@@ -26,7 +27,9 @@ export const createSharingContext = (
     returnShareReceiver,
   } as SharingContext
   Object.assign(ctx, createSharingHelpers(ctx))
-  ctx.heartbeatSweep = heartbeatSweep(ctx)
+  // A background runtime is swept from the native five-minute tick instead of a
+  // JavaScript interval that would wake the WebView between those ticks.
+  ctx.heartbeatSweep = sweep === 'interval' ? heartbeatSweep(ctx) : 0
   ctx.unsubscribeLocationState = unsubscribeLocationState(ctx)
   ctx.unsubscribeLocationObservation = unsubscribeLocationObservation(ctx)
   return ctx

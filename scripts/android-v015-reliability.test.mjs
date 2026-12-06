@@ -294,3 +294,96 @@ test('foreground return restores a receiver-only service after process death', (
   assert.match(visibility, /ACTION_RESTORE/)
   assert.match(visibility, /service\.foreground\.restore/)
 })
+
+test('hourly energy, radio and P2P counters stay privacy-safe and journal-bounded', () => {
+  const energy = read(pluginPath + 'EnergyUidTelemetry.kt')
+  const energyTest = read(
+    'src-tauri/plugins/constellation-android/android/src/test/java/space/taskyon/constellation/plugin/EnergyUidTelemetryTest.kt',
+  )
+  assert.match(energy, /takeMyUidSnapshot\(\)/)
+  assert.match(energy, /UidHealthStats\.TIMER_MOBILE_RADIO_ACTIVE/)
+  assert.match(energy, /UidHealthStats\.MEASUREMENT_MOBILE_RX_BYTES/)
+  assert.match(energy, /UidHealthStats\.MEASUREMENT_WIFI_RX_BYTES/)
+  assert.match(energy, /UidHealthStats\.MEASUREMENT_USER_CPU_TIME_MS/)
+  assert.match(energy, /UidHealthStats\.TIMER_GPS_SENSOR/)
+  assert.match(energy, /UidHealthStats\.TIMERS_WAKELOCKS_PARTIAL/)
+  // Missing, reset or restricted counters stay unknown; they are never reported as zero.
+  assert.match(energy, /current < previous\) null/)
+  assert.match(energy, /"unavailable"/)
+  assert.match(energy, /ENERGY_JOURNAL_INTERVAL_MS = 3_600_000L/)
+  assert.match(service, /addDefaultNetworkActiveListener\(networkActiveListener\)/)
+  assert.match(service, /removeDefaultNetworkActiveListener\(networkActiveListener\)/)
+  assert.match(service, /journal\.record\("energy\.uid\.net"/)
+  assert.match(service, /journal\.record\("energy\.uid\.compute"/)
+  assert.match(service, /journal\.record\("radio\.active"/)
+  assert.match(service, /journal\.record\("location\.request"/)
+  assert.match(service, /journal\.record\("p2p\.conn"/)
+  assert.match(service, /journal\.record\("p2p\.msg"/)
+  assert.match(service, /recordEnergyJournalIfDue\(\)/)
+  assert.match(service, /reason = "subscribe"/)
+  assert.match(service, /reason = "watchdog"/)
+  assert.match(service, /reason = "doze"/)
+  assert.match(energyTest, /deltasSubtractHourlyCounters/)
+  assert.match(energyTest, /formattingRecordsUnavailableRatherThanZero/)
+  // No location, identity or link data may enter the energy journal path.
+  assert.doesNotMatch(energy, /latitude|longitude|peerId|shareId|remoteAddr|shareSecret/)
+  assert.doesNotMatch(service, /energy\.uid\.[a-z]+", \$/)
+})
+
+test('background runtime reports bounded P2P counters for the hourly journal', () => {
+  const counters = read('src/diagnostics/trafficCounters.ts')
+  const countersTest = read('src/diagnostics/trafficCounters.test.ts')
+  assert.match(counters, /MAX_RETAINED_LIFETIMES = 64/)
+  assert.match(counters, /connectionOpened/)
+  assert.match(counters, /connectionClosed/)
+  assert.match(counters, /medianLifetimeMs/)
+  assert.doesNotMatch(counters, /peerId|shareId|latitude|longitude|remoteAddress/)
+  assert.match(countersTest, /track connection lifetimes and allowlisted reasons/)
+  assert.match(service, /optJSONObject\("traffic"\)/)
+  assert.match(service, /formatTrafficConnections\(traffic\)/)
+  assert.match(service, /formatTrafficMessages\(traffic\)/)
+})
+
+test('JavaScript location-request counters are journaled separately from native providers', () => {
+  const counters = read('src/diagnostics/trafficCounters.ts')
+  const countersTest = read('src/diagnostics/trafficCounters.test.ts')
+  const source = read('src/sharing/sharingHelpers.ts')
+  const energy = read(pluginPath + 'EnergyUidTelemetry.kt')
+  assert.match(counters, /locationRequests/)
+  assert.match(counters, /locationRequest/)
+  assert.match(countersTest, /locationRequests: \{ subscribe: 2, total: 2 \}/)
+  // The JS runtime counts the subscribe refresh it requests itself.
+  assert.match(source, /ctx\.traffic\.locationRequest\('subscribe'\)/)
+  assert.match(energy, /jsSubscribeRequests/)
+  assert.match(energy, /formatTrafficLocationRequests/)
+  assert.match(service, /optJSONObject\("locationRequests"\)/)
+  assert.match(service, /journal\.record\("location\.request\.js"/)
+  // Hidden tracking never journals a GPS fallback it cannot perform.
+  assert.match(service, /location\.provider\.unavailable", "reason=network-unavailable;mode=hidden/)
+  assert.doesNotMatch(service, /target=gps/)
+})
+
+test('closed session messages are counted and no never-boosted share uses the boost rate', () => {
+  const energyFile = read(pluginPath + 'EnergyUidTelemetry.kt')
+  const counters = read('src/diagnostics/trafficCounters.ts')
+  const source = read('src/sharing/sharingHelpers.ts')
+  const viewerApi = read('src/sharing/sharingViewerApi.ts')
+  const policy = read(pluginPath + 'LocationWatchPolicy.kt')
+  const policyTest = read(
+    'src-tauri/plugins/constellation-android/android/src/test/java/space/taskyon/constellation/plugin/LocationWatchPolicyTest.kt',
+  )
+  assert.match(counters, /closed: 0/)
+  assert.match(source, /else if \(type === 'closed'\) ctx\.traffic\.message\('closed'\)/)
+  assert.match(viewerApi, /ctx\.traffic\.message\('closed'\)/)
+  assert.match(service, /closedMessages = messages\?\.optLong\("closed"/)
+  assert.match(service, /closedMessages > 0L/)
+  assert.match(energyFile, /closedMessages/)
+  assert.match(energyFile, /closed=\$\{delta\.closedMessages\}/)
+  // The never-boosted sentinel is null, not a negative value that means "boost active".
+  assert.match(
+    service,
+    /sinceBoostEndMs = if \(boostEndedAtElapsed >= 0L\) nowElapsed - boostEndedAtElapsed else null,/,
+  )
+  assert.match(policy, /sinceBoostEndMs: Long\?/)
+  assert.match(policyTest, /aHiddenSourceWithoutABoostWindowUsesTheCadence/)
+})

@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { backgroundRuntimeStatus, createChangedOnlyPoster } from './backgroundRuntimeStatus.ts'
+import { createTrafficCounters } from '../diagnostics/trafficCounters.ts'
 import type { SharingRuntimeState } from '../sharing/sharingRuntime.ts'
+
+const traffic = createTrafficCounters().snapshot()
 
 test('failed creation retains the revocation work and history that keep the service alive', () => {
   const state: SharingRuntimeState = {
@@ -23,7 +26,7 @@ test('failed creation retains the revocation work and history that keep the serv
     message: '',
     canSave: true,
   }
-  const diagnostics = { peerStatus: state.peerStatus, connections: [], sessionEvents: [] }
+  const diagnostics = { peerStatus: state.peerStatus, connections: [], sessionEvents: [], traffic }
   const status = backgroundRuntimeStatus(
     state,
     diagnostics,
@@ -42,7 +45,7 @@ test('failed creation retains the revocation work and history that keep the serv
 test('failure before runtime initialization has a valid idle error status', () => {
   const status = backgroundRuntimeStatus(
     undefined,
-    { peerStatus: 'offline', connections: [], sessionEvents: [] },
+    { peerStatus: 'offline', connections: [], sessionEvents: [], traffic },
     { status: 'unavailable' },
     'Synthetic restore failure',
   )
@@ -87,6 +90,7 @@ test('projects a user pause while keeping every share and its grant', () => {
       peerStatus: state.peerStatus,
       connections: [],
       sessionEvents: [],
+      traffic,
     },
     state.location,
   )

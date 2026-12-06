@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import {
+  backgroundTickCommands,
   hasStalledDelivery,
   hasRecentAuthenticatedViewer,
   shouldAttemptTransportRecovery,
@@ -117,4 +118,38 @@ test('background receiver reconnects on handoff or disconnection but rate-limits
   assert.equal(shouldAttemptReceiverRecovery({ ...state, disconnected: false, force: true }), true)
   assert.equal(shouldAttemptReceiverRecovery({ ...state, lastRecoveryAt: 240_000 }), false)
   assert.equal(shouldAttemptReceiverRecovery({ ...state, lastRecoveryAt: 100_000 }), true)
+})
+
+test('a background tick asks for exactly the recoveries the native heartbeat enables', () => {
+  const stalled = {
+    publication: 'background' as const,
+    viewers: [
+      {
+        deliveryVerification: 'supported' as const,
+        pendingObservations: 1,
+        pendingSince: 1_000,
+      },
+    ],
+  }
+  const healthy = { publication: 'background' as const, viewers: [] }
+  const disconnected = [{ connected: false }]
+  const tick = {
+    online: true,
+    shares: [healthy],
+    peerStatus: 'online' as const,
+    following: [{ connected: true }],
+    now: 100_000,
+  }
+  assert.deepEqual(backgroundTickCommands(tick), [])
+  assert.deepEqual(backgroundTickCommands({ ...tick, online: false }), [])
+  assert.deepEqual(backgroundTickCommands({ ...tick, online: undefined }), [])
+  assert.deepEqual(backgroundTickCommands({ ...tick, shares: [stalled] }), [
+    { type: 'recover-background-sources', online: true, stalled: true },
+  ])
+  assert.deepEqual(backgroundTickCommands({ ...tick, peerStatus: 'error' }), [
+    { type: 'recover-background-sources', online: true, stalled: true },
+  ])
+  assert.deepEqual(backgroundTickCommands({ ...tick, following: disconnected }), [
+    { type: 'recover-background-viewer', online: true, force: false },
+  ])
 })

@@ -5,7 +5,11 @@ import type { SessionEvent, SourceSession, SourceShare } from './sharingContract
 export const LOCATION_SENSOR_ID = 'location'
 export const DESCRIPTOR_REVISION = 'constellation-location-v1'
 export const HEARTBEAT_INTERVAL_MS = 10_000
-export const HEARTBEAT_TIMEOUT_MS = 35_000
+// A hidden source keeps a background follow on one liveness message per minute;
+// its own 5-minute tick and the admission heartbeat keep the NAT mapping alive.
+export const BACKGROUND_HEARTBEAT_INTERVAL_MS = 60_000
+// Three and a half missed heartbeats mean the viewer is gone.
+export const HEARTBEAT_TIMEOUT_FACTOR = 3.5
 export const MAX_ACTIVE_SESSIONS = 128
 export const MAX_REMEMBERED_VIEWER_PEERS = MAX_ACTIVE_SESSIONS
 export const MAX_REDEEMED_NONCES_PER_SHARE = 1_024
@@ -30,11 +34,76 @@ export const sessionSweepReason = (
   expiresAt: number | null,
   lastHeartbeatAt: number,
   now: number,
+  heartbeatIntervalMs = HEARTBEAT_INTERVAL_MS,
 ): 'expired' | 'heartbeat-timeout' | undefined => {
   if (expiresAt !== null && now >= expiresAt) return 'expired'
-  if (now - lastHeartbeatAt > HEARTBEAT_TIMEOUT_MS) return 'heartbeat-timeout'
+  if (now - lastHeartbeatAt > heartbeatTimeoutMs(heartbeatIntervalMs)) return 'heartbeat-timeout'
   return undefined
 }
+
+export const heartbeatTimeoutMs = (heartbeatIntervalMs: number): number =>
+  Math.round(heartbeatIntervalMs * HEARTBEAT_TIMEOUT_FACTOR)
+
+/**
+ * A hidden source serves background follows at the slow cadence until a viewer holds
+ * an active-viewing lease; a visible source always uses the responsive interval.
+ */
+export const sourceHeartbeatIntervalMs = (options: {
+  readonly visible: boolean
+  readonly sessions: Iterable<{ readonly activeViewingUntil?: number }>
+  readonly now: number
+}): number =>
+  options.visible ||
+  [...options.sessions].some((session) => (session.activeViewingUntil ?? 0) > options.now)
+    ? HEARTBEAT_INTERVAL_MS
+    : BACKGROUND_HEARTBEAT_INTERVAL_MS
+
+/**
+ * A viewer heartbeats fast enough to renew its lease while it is actively viewing. Every
+ * other follow — hidden, or visible but not focused on this link — uses the slow cadence,
+ * so the rate follows the viewer's own activity instead of a stale redemption hint.
+ */
+export const followHeartbeatDelayMs = (
+  heartbeatIntervalMs: number,
+  activelyViewing: boolean,
+): number =>
+  activelyViewing
+    ? Math.min(heartbeatIntervalMs, HEARTBEAT_INTERVAL_MS)
+    : Math.max(heartbeatIntervalMs, BACKGROUND_HEARTBEAT_INTERVAL_MS)
+
+/**
+ * The source tolerates the slow cadence for a session unless its latest authenticated
+ * heartbeat says the viewer is actively viewing. The rate is re-evaluated on every
+ * heartbeat, so a source and viewer that change visibility never inherit a stale value.
+ */
+export const sessionHeartbeatIntervalMs = (viewing: boolean | undefined): number =>
+  viewing === true ? HEARTBEAT_INTERVAL_MS : BACKGROUND_HEARTBEAT_INTERVAL_MS
+
+/** The initial subscription is the only place the viewer can declare viewing in advance. */
+export const shouldSendInitialViewingHeartbeat = (
+  isV3: boolean,
+  activeViewingShareId: string | null,
+  shareId: string,
+): boolean => isV3 && activeViewingShareId === shareId
+
+/**
+ * Subscribing sends the last known observation either way; only a visible source or
+ * an actively viewing viewer asks the platform for a fresh fix on top of it.
+ */
+export const subscribeShouldRefresh = (options: {
+  readonly visible: boolean
+  readonly paused: boolean
+  readonly activeViewingUntil?: number
+  /** Set by the initial viewing heartbeat that precedes the first subscription. */
+  readonly viewingRequestedAt?: number
+  readonly now: number
+}): boolean =>
+  !options.paused &&
+  (options.visible ||
+    (options.activeViewingUntil ?? 0) > options.now ||
+    (options.viewingRequestedAt !== undefined &&
+      options.viewingRequestedAt <= options.now &&
+      options.now - options.viewingRequestedAt < 25_000))
 
 export const appendSessionEvent = (
   events: readonly SessionEvent[],

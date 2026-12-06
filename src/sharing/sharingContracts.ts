@@ -1,3 +1,5 @@
+import type { TrafficSnapshot } from '../diagnostics/trafficCounters.ts'
+
 import type { PrivateKey } from '@libp2p/interface'
 import type { BrowserLocationState } from '../location/browser.ts'
 import type { ApproximationState } from '../location/approximation.ts'
@@ -135,6 +137,8 @@ export interface SharingRuntimeState {
 export interface NetworkDiagnostics {
   readonly peerStatus: PeerStatus
   readonly sessionEvents: readonly SessionEvent[]
+  /** Bounded transport counters for the hourly journal; never carries identities. */
+  readonly traffic: TrafficSnapshot
   readonly connections: readonly {
     role: 'viewer' | 'source' | 'other peer'
     transport: TransportKind
@@ -181,6 +185,11 @@ export interface SourceSession {
   sessionId?: string
   subscriptionId?: string
   activeViewingUntil?: number
+  /** Last authenticated heartbeat that declared active viewing, before or after subscribing. */
+  viewingRequestedAt?: number
+  openedAt?: number
+  /** Negotiated at redemption; a hidden source serves background follows slowly. */
+  heartbeatIntervalMs?: number
   lastHeartbeatAt: number
   lastSubmittedAt?: number
   pendingSince?: number
@@ -333,6 +342,8 @@ export interface SharingRuntime {
   setActiveViewing: (shareId: string | null) => void
   setVisible: (visible: boolean, acquireLocation?: boolean) => void
   setPaused: (paused: boolean) => Promise<void>
+  /** Run one housekeeping sweep explicitly; background runtimes have no interval. */
+  sweep: () => void
   stopShare: (shareId: string) => Promise<void>
   stopEndNotifications: () => Promise<void>
   stop: (options?: { readonly requireDurableState?: boolean }) => Promise<void>
