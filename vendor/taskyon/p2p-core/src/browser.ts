@@ -15,6 +15,7 @@ import { multiaddr } from '@multiformats/multiaddr'
 export { multiaddr }
 import { createLibp2p, type ConnectionMonitorInit, type Libp2p } from 'libp2p'
 import { browserConnectionInit } from './browserConnectionPolicy'
+import { yamuxKeepAliveOptions } from './muxerOptions'
 import weald from 'weald'
 import {
   PUBSUB_PEER_DISCOVERY,
@@ -292,6 +293,8 @@ export async function startBrowserLibp2p(
     publicDiscovery?: boolean
     /** Omitted keeps libp2p's defaults (10 s liveness ping on every connection). */
     connectionMonitor?: ConnectionMonitorInit
+    /** 0 turns the yamux keepalive off; omitted keeps the library's 30 s default. */
+    muxerKeepAliveIntervalMs?: number
   } = {},
 ): Promise<BrowserLibp2pNode> {
   const {
@@ -302,6 +305,7 @@ export async function startBrowserLibp2p(
     relayAddrs,
     publicDiscovery = true,
     connectionMonitor,
+    muxerKeepAliveIntervalMs,
   } = opts
   const namespaces =
     logNamespaces ?? getStoredBrowserLogNamespaces() ?? DEFAULT_BROWSER_LOG_NAMESPACES
@@ -321,7 +325,7 @@ export async function startBrowserLibp2p(
     },
     transports: [webTransport(), webSockets(), webRTC(), webRTCDirect(), circuitRelayTransport()],
     connectionEncrypters: [noise()],
-    streamMuxers: [yamux()],
+    streamMuxers: [yamux(yamuxKeepAliveOptions(muxerKeepAliveIntervalMs))],
     ...browserConnectionInit(connectionMonitor),
     connectionGater: {
       denyDialMultiaddr: () => false,

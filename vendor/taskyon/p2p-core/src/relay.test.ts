@@ -10,6 +10,7 @@ import { tcp } from '@libp2p/tcp'
 import { createLibp2p } from 'libp2p'
 
 import {
+  positiveIntegerFromEnv,
   relayConnectionMonitorFromInterval,
   resolveRelayStartOptions,
   startRelayLibp2p,
@@ -73,7 +74,43 @@ void test('relay keeps the libp2p ping default unless an operator sets an interv
 })
 
 void test('relay rejects a malformed ping interval at startup', () => {
-  for (const value of ['0', '-5', '10.5', 'sixty', '1e3']) {
+  for (const value of ['0', '-5', '10.5', 'sixty', '1e3', ' 5', '0x10']) {
     assert.throws(() => relayConnectionMonitorFromInterval(value), /ping interval/i, value)
+  }
+})
+
+void test('operators parse ping, keepalive and reservation limits through one whole-number parser', () => {
+  assert.equal(positiveIntegerFromEnv(undefined, 'Relay max reservations'), undefined)
+  assert.equal(positiveIntegerFromEnv('', 'Relay max reservations'), undefined)
+  assert.equal(positiveIntegerFromEnv('600000', 'Relay ping interval'), 600_000)
+  assert.equal(positiveIntegerFromEnv('50', 'Relay max reservations'), 50)
+  assert.equal(positiveIntegerFromEnv('0', 'Relay muxer keep-alive interval', 0), 0)
+  for (const value of ['0', '-5', '10.5', 'sixty', '1e3']) {
+    assert.throws(
+      () => positiveIntegerFromEnv(value, 'Relay max reservations'),
+      /Relay max reservations/i,
+      value,
+    )
+  }
+})
+
+void test('relay resolves and applies a configured yamux keepalive', async (t) => {
+  assert.equal('muxerKeepAliveIntervalMs' in resolveRelayStartOptions({}), false)
+  assert.equal(
+    resolveRelayStartOptions({ muxerKeepAliveIntervalMs: 0 }).muxerKeepAliveIntervalMs,
+    0,
+  )
+  t.mock.method(console, 'log', () => undefined)
+  t.mock.method(process.stderr, 'write', () => true)
+  // Yamux rejects a zero keepAliveInterval, so the option must disable it instead.
+  const relay = await startRelayLibp2p({
+    listenAddrs: ['/ip4/127.0.0.1/tcp/0'],
+    minConnections: 0,
+    muxerKeepAliveIntervalMs: 0,
+  })
+  try {
+    assert.ok(relay.getMultiaddrs().length > 0)
+  } finally {
+    await relay.stop()
   }
 })

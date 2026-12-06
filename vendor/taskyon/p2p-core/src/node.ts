@@ -1,4 +1,5 @@
-import { noise } from '@chainsafe/libp2p-noise'
+import { getCiphers } from 'node:crypto'
+import { noise, pureJsCrypto } from '@chainsafe/libp2p-noise'
 import { circuitRelayTransport } from '@libp2p/circuit-relay-v2'
 import { yamux } from '@chainsafe/libp2p-yamux'
 import { identify } from '@libp2p/identify'
@@ -24,6 +25,14 @@ import {
   type DiscoveryAnnouncement,
 } from './discovery'
 import { topicRouter, type TopicRouterService } from './topic-router'
+
+/**
+ * libp2p-noise encrypts frames of 1200 bytes or more with the runtime's native
+ * chacha20-poly1305. Runtimes without that cipher must use the library's pure-JS implementation; otherwise the first
+ * large frame fails with "Unknown cipher" and resets the connection.
+ */
+export const noiseCryptoOptions = (availableCiphers: readonly string[]) =>
+  availableCiphers.includes('chacha20-poly1305') ? {} : { crypto: pureJsCrypto }
 
 export type NodePubsubMessage = {
   topic: string
@@ -174,7 +183,7 @@ export async function startNodeLibp2p(opts: StartNodeLibp2pOptions = {}): Promis
       listen: listenAddrs,
     },
     transports: [tcp(), webSockets(), circuitRelayTransport()],
-    connectionEncrypters: [noise()],
+    connectionEncrypters: [noise(noiseCryptoOptions(getCiphers()))],
     streamMuxers: [yamux()],
     connectionGater: {
       denyDialMultiaddr: () => false,

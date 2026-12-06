@@ -1,3 +1,4 @@
+import { getCiphers } from 'node:crypto'
 import { noise } from '@chainsafe/libp2p-noise'
 import { yamux } from '@chainsafe/libp2p-yamux'
 import { autoNAT } from '@libp2p/autonat'
@@ -8,6 +9,8 @@ import { tcp } from '@libp2p/tcp'
 import { webSockets } from '@libp2p/websockets'
 import { createLibp2p, type ConnectionMonitorInit, type Libp2p } from 'libp2p'
 import { PUBSUB_PEER_DISCOVERY, TOPIC_ROUTER_PROTOCOL } from './constants'
+import { yamuxKeepAliveOptions } from './muxerOptions'
+import { noiseCryptoOptions } from './node'
 import { topicRouter, type TopicRouterService } from './topic-router'
 
 type RelayAutoNatStatus = {
@@ -49,6 +52,8 @@ export type RelayStartOptions = {
   autoNatPollMs?: number
   /** Omit to keep libp2p's default 10 s ping on every relay connection. */
   connectionMonitor?: ConnectionMonitorInit
+  /** 0 turns the yamux keepalive off; omitted keeps the library's 30 s default. */
+  muxerKeepAliveIntervalMs?: number
 }
 
 type RelayLibp2pNode = Libp2p & {
@@ -69,6 +74,7 @@ type ResolvedRelayStartOptions = {
   inboundConnectionTimeoutMs: number
   autoNatPollMs: number
   connectionMonitor?: ConnectionMonitorInit
+  muxerKeepAliveIntervalMs?: number
 }
 
 export const createStdoutLogger = (name: string) => {
@@ -105,21 +111,39 @@ export function resolveRelayStartOptions(opts: RelayStartOptions): ResolvedRelay
     inboundConnectionTimeoutMs: opts.inboundConnectionTimeoutMs ?? 60_000,
     autoNatPollMs: opts.autoNatPollMs ?? 30_000,
     ...(opts.connectionMonitor ? { connectionMonitor: opts.connectionMonitor } : {}),
+    ...(opts.muxerKeepAliveIntervalMs !== undefined
+      ? { muxerKeepAliveIntervalMs: opts.muxerKeepAliveIntervalMs }
+      : {}),
   }
 }
 
 /**
- * Parse an operator-supplied ping interval in milliseconds. An empty value keeps the libp2p
- * default; a malformed value fails startup instead of silently pinging at another rate.
+ * Parse an operator-supplied whole number for a relay option. An empty value keeps the
+ * built-in default; a malformed value fails startup instead of silently using another
+ * value. `minimum` is 0 only for switches where zero disables a feature.
+ */
+export function positiveIntegerFromEnv(
+  value: string | undefined,
+  label: string,
+  minimum = 1,
+): number | undefined {
+  if (value === undefined || value === '') return undefined
+  const parsed = Number(value)
+  if (!/^\d+$/.test(value) || !Number.isSafeInteger(parsed) || parsed < minimum) {
+    throw new Error(`${label} must be a whole number of at least ${minimum}: ${value}`)
+  }
+  return parsed
+}
+
+/**
+ * Build the libp2p connection monitor from an operator-supplied ping interval in
+ * milliseconds. An empty value keeps the libp2p default.
  */
 export function relayConnectionMonitorFromInterval(
   value: string | undefined,
 ): ConnectionMonitorInit | undefined {
-  if (value === undefined || value === '') return undefined
-  if (!/^[1-9]\d*$/.test(value)) {
-    throw new Error(`Relay ping interval must be a positive whole number of milliseconds: ${value}`)
-  }
-  return { pingInterval: Number(value) }
+  const pingInterval = positiveIntegerFromEnv(value, 'Relay ping interval')
+  return pingInterval === undefined ? undefined : { pingInterval }
 }
 
 function extractRemoteHost(maConn: RelayConnectionLike): string | null {
@@ -227,6 +251,7 @@ export async function startRelayLibp2p(opts: RelayStartOptions = {}): Promise<Li
     inboundConnectionTimeoutMs,
     autoNatPollMs,
     connectionMonitor,
+    muxerKeepAliveIntervalMs,
   } = resolveRelayStartOptions(opts)
 
   // Do not globally enable verbose libp2p diagnostics on a public relay: they
@@ -241,8 +266,8 @@ export async function startRelayLibp2p(opts: RelayStartOptions = {}): Promise<Li
       listen: listenAddrs,
     },
     transports: [webSockets(), tcp()],
-    connectionEncrypters: [noise()],
-    streamMuxers: [yamux()],
+    connectionEncrypters: [noise(noiseCryptoOptions(getCiphers()))],
+    streamMuxers: [yamux(yamuxKeepAliveOptions(muxerKeepAliveIntervalMs))],
     connectionGater: {
       denyInboundConnection(maConn: RelayConnectionLike) {
         const host = extractRemoteHost(maConn)
