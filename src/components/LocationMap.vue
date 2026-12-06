@@ -17,48 +17,27 @@
           :cx="group.x"
           :cy="group.y"
           :r="group.radiusPx"
-          @click.stop="
-            emit(
-              'selectGroup',
-              group.members.map((member) => member.id),
-            )
-          "
-          @keydown.enter.prevent="
-            emit(
-              'selectGroup',
-              group.members.map((member) => member.id),
-            )
-          "
-          @keydown.space.prevent="
-            emit(
-              'selectGroup',
-              group.members.map((member) => member.id),
-            )
-          "
+          @click.stop="selectGroup(group)"
+          @keydown.enter.prevent="selectGroup(group)"
+          @keydown.space.prevent="selectGroup(group)"
         />
       </svg>
       <div
         v-for="group in presentation.groups"
         :key="group.key"
         class="location-map__group"
+        aria-hidden="true"
         :style="{ left: `${group.x}px`, top: `${group.y}px` }"
-        @click.stop="
-          emit(
-            'selectGroup',
-            group.members.map((member) => member.id),
-          )
-        "
+        @click.stop="selectGroup(group)"
       >
-        <button
+        <span
           v-for="member in group.members"
           :key="member.id"
           class="location-map__group-member"
-          type="button"
-          :aria-label="member.isOwn ? 'Open settings for my location' : peerMarkerLabel(member)"
-          @click.stop="member.isOwn ? emit('selectOwn') : emit('select', member.id)"
+          aria-hidden="true"
         >
           <MapPeerAvatar :location="member" :now="displayNow" />
-        </button>
+        </span>
       </div>
       <button
         v-for="marker in individualAvatars"
@@ -151,6 +130,12 @@ const displayNow = ref(Date.now())
 const peerMarkerLabel = (location: MapLocation): string => {
   const age = markerAgePresentation(location, displayNow.value).ageLabel
   return `Show ${location.label || 'shared location'} details${age ? `. ${age}` : ''}`
+}
+const selectGroup = (group: MapPresentation['groups'][number]): void => {
+  emit(
+    'selectGroup',
+    group.members.map((member) => member.id),
+  )
 }
 const offscreenMarkerLabel = (location: MapLocation): string => {
   const age = markerAgePresentation(location, displayNow.value).ageLabel

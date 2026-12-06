@@ -741,7 +741,7 @@ test('indicates an oversized own area and restores it through recentering', asyn
   await expect(recenter).toHaveAttribute('aria-label', /Last known location/)
 })
 
-test('selects self and peers independently and themes the own-location marker', async ({
+test('routes grouped map selections to the peer list and keeps individual settings', async ({
   page,
 }) => {
   await page.emulateMedia({ colorScheme: 'light' })
@@ -816,9 +816,19 @@ test('selects self and peers independently and themes the own-location marker', 
     }
   })
   const root = page.locator('#self-group-test')
-  const self = root.getByRole('button', { name: 'Open settings for my location' })
+  const groupControl = root.getByRole('button', { name: /Show all 2 peers in this group/ })
+  const self = root.locator('.location-map__group-member:has(.own-position-marker)')
+  const peer = root.locator('.location-map__group-member:has(.peer-avatar)')
+  await expect(groupControl).toHaveAttribute('tabindex', '0')
   await expect(self).toBeVisible()
   await expect(self).toHaveText('me')
+  await expect(self).toHaveAttribute('aria-hidden', 'true')
+  await expect(peer).toHaveAttribute('aria-hidden', 'true')
+  await expect(self).not.toHaveAttribute('tabindex')
+  await expect(peer).not.toHaveAttribute('tabindex')
+  await expect(root.locator('.location-map__group-area')).toHaveAttribute('tabindex', '0')
+  await expect(root.locator('.location-map__group')).toHaveAttribute('aria-hidden', 'true')
+  await expect(root.locator('.location-map__group')).not.toHaveAttribute('tabindex')
   const marker = self.locator('.own-position-marker')
   const dot = marker.locator('.own-position-marker__dot')
   const label = marker.locator('.own-position-marker__label')
@@ -832,22 +842,44 @@ test('selects self and peers independently and themes the own-location marker', 
   await expect(label).toHaveCSS('color', 'rgb(42, 53, 72)')
   await expect(dot.locator('span')).toHaveCSS('background-color', 'rgb(42, 53, 72)')
   await self.click()
-  await root.getByRole('button', { name: 'Show River details' }).click()
+  await peer.click()
   expect(
     await page.evaluate(
       () =>
         (window as typeof window & { selfGroupTest: { selections: string[] } }).selfGroupTest
           .selections,
     ),
-  ).toEqual(['own', 'synthetic-peer'])
-  await root.getByRole('button', { name: /Show all 2 peers in this group/ }).press('Enter')
+  ).toEqual([])
   expect(
     await page.evaluate(
       () =>
         (window as typeof window & { selfGroupTest: { groupSelections: string[][] } }).selfGroupTest
           .groupSelections,
     ),
-  ).toEqual([expect.arrayContaining(['synthetic-self', 'synthetic-peer'])])
+  ).toEqual([
+    expect.arrayContaining(['synthetic-self', 'synthetic-peer']),
+    expect.arrayContaining(['synthetic-self', 'synthetic-peer']),
+  ])
+  const groupArea = root.locator('.location-map__group-area')
+  const areaBox = await groupArea.boundingBox()
+  if (!areaBox) throw new Error('Group area was not rendered.')
+  await page.mouse.click(areaBox.x + 6, areaBox.y + areaBox.height / 2)
+  expect(
+    await page.evaluate(
+      () =>
+        (window as typeof window & { selfGroupTest: { groupSelections: string[][] } }).selfGroupTest
+          .groupSelections,
+    ),
+  ).toHaveLength(3)
+  await groupControl.press('Enter')
+  await groupControl.press('Space')
+  expect(
+    await page.evaluate(
+      () =>
+        (window as typeof window & { selfGroupTest: { groupSelections: string[][] } }).selfGroupTest
+          .groupSelections,
+    ),
+  ).toHaveLength(5)
   expect(
     await page.evaluate(() =>
       (
@@ -860,8 +892,18 @@ test('selects self and peers independently and themes the own-location marker', 
   )
   await expect(root.locator('.location-map__group')).toHaveCount(0)
   await expect(root.locator('.location-map__single-avatar')).toHaveCount(1)
-  await expect(root.locator('.location-map__own-marker')).toBeVisible()
-  await expect(root.locator('.location-map__own-marker')).toContainText('me')
+  const ownMarker = root.locator('.location-map__own-marker')
+  await expect(ownMarker).toBeVisible()
+  await expect(ownMarker).toContainText('me')
+  await ownMarker.click()
+  await root.locator('.location-map__single-avatar').click()
+  expect(
+    await page.evaluate(
+      () =>
+        (window as typeof window & { selfGroupTest: { selections: string[] } }).selfGroupTest
+          .selections,
+    ),
+  ).toEqual(['own', 'synthetic-peer'])
   await page.evaluate(() =>
     (window as typeof window & { selfGroupTest: { dispose(): void } }).selfGroupTest.dispose(),
   )
