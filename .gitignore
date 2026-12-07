@@ -34,3 +34,4 @@ test-results/
 
 # Private release acceptance reports
 release-acceptance-*.json
+release-gate-0.1.6-alpha.3.md
