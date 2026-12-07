@@ -1399,8 +1399,8 @@ test('Android sharing preferences stay editable with missing permissions and sho
   const backgroundInterval = setup.getByRole('combobox', {
     name: 'Background location interval',
   })
-  await expect(backgroundInterval).toHaveValue('5')
-  await backgroundInterval.selectOption('10')
+  await expect(backgroundInterval).toHaveValue('10')
+  await backgroundInterval.selectOption('5')
   await expect(setup).toContainText(
     'Effective fallback: location sharing only while the app is open',
   )
@@ -1410,7 +1410,7 @@ test('Android sharing preferences stay editable with missing permissions and sho
   await expect(page.locator('[data-publication="background"]')).toHaveCount(1)
   await expect(page.locator('[data-battery="saver"]')).toHaveCount(1)
   await expect(page.locator('[data-network="pause-when-metered"]')).toHaveCount(1)
-  await expect(page.locator('[data-interval="10"]')).toHaveCount(1)
+  await expect(page.locator('[data-interval="5"]')).toHaveCount(1)
   await expect(setup.getByRole('alert')).toContainText('Synthetic save failure')
   await setup.getByRole('button', { name: 'Enable background sharing' }).click()
   await expect(setup).not.toContainText(
