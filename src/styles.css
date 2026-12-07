@@ -196,6 +196,10 @@ button {
   display: flex;
   align-items: center;
   gap: 0.3rem;
+  /* The introduction button keeps a 40 px touch target with a negative margin;
+     this padding makes the centered group's box include that touch area. */
+  padding-inline: 0.2rem;
+  margin-inline: -0.2rem;
   pointer-events: auto;
 }
 
