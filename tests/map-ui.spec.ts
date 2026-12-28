@@ -1108,3 +1108,99 @@ test('gives compact controls at least a 40 px touch target', async ({ page }) =>
     expect(await reachesTarget(page.getByRole('button', { name }))).toBe(true)
   }
 })
+
+test('zooms only the map when a pinch starts on a group area, avatar or rail peer', async ({
+  page,
+  hasTouch,
+}) => {
+  test.skip(!hasTouch, 'Pinch gestures need a touch-enabled browser context.')
+  await page.goto('/')
+  await expect(page.locator('.maplibregl-canvas')).toBeVisible()
+  await page.evaluate(async () => {
+    const vueUrl = performance
+      .getEntriesByType('resource')
+      .find((entry) => entry.name.includes('/node_modules/.vite/deps/vue.js'))?.name
+    if (!vueUrl) throw new Error('Vue module was not loaded.')
+    const { createApp, h } = (await import(/* @vite-ignore */ vueUrl)) as typeof Vue
+    const { default: LocationMap } = await import('../src/components/LocationMap.vue')
+    const nearby = { latitude: 20, precision: 'approximate', radiusMeters: 1_000 } as const
+    const locations: MapLocation[] = [
+      { ...nearby, id: 'synthetic-a', longitude: 0, label: 'River' },
+      { ...nearby, id: 'synthetic-b', longitude: 0.0001, label: 'Stone' },
+      { id: 'synthetic-far', latitude: 21, longitude: 0, precision: 'exact', label: 'Cloud' },
+    ]
+    const container = document.createElement('div')
+    container.id = 'pinch-test'
+    Object.assign(container.style, { position: 'fixed', inset: '0', zIndex: '9999' })
+    document.body.append(container)
+    const state = { zoom: 13, selections: 0 }
+    const select = () => (state.selections += 1)
+    createApp({
+      render: () =>
+        h(LocationMap, {
+          locations,
+          initialCamera: { longitude: 0, latitude: 20, zoom: 13 },
+          decluttering: {
+            enabled: true,
+            groupMarkerCollisions: true,
+            groupUncertaintyOverlap: true,
+            uncertaintyOverlapThreshold: 0.9,
+            markerCollisionDistancePx: 18,
+          },
+          onCameraChange: ({ zoom }: { zoom: number }) => (state.zoom = zoom),
+          onSelect: select,
+          onSelectGroup: select,
+        }),
+    }).mount(container)
+    ;(window as typeof window & { pinchTest: unknown }).pinchTest = state
+  })
+  const readState = () =>
+    page.evaluate(() => ({
+      ...(window as typeof window & { pinchTest: { zoom: number; selections: number } }).pinchTest,
+      pageScale: window.visualViewport?.scale,
+    }))
+  const root = page.locator('#pinch-test')
+  const session = await page.context().newCDPSession(page)
+  const pinch = async (x: number, y: number, from: number, to: number) => {
+    const points = (gap: number) => [
+      { x, y, id: 0 },
+      { x: x + gap, y, id: 1 },
+    ]
+    await session.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: points(from),
+    })
+    for (let step = 1; step <= 10; step++) {
+      await session.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: points(from + ((to - from) * step) / 10),
+      })
+      await page.waitForTimeout(16)
+    }
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  }
+
+  const area = root.locator('.location-map__group-area')
+  await expect(area).toBeVisible()
+  const targets = [
+    { target: root.locator('.location-map__group-member').first(), offsetY: 0, from: 60, to: 80 },
+    // Both fingers stay inside the area. Zooming in makes it oversized, which removes the
+    // touched circle mid-gesture; the map must still finish the pinch.
+    { target: area, offsetY: 40, from: 20, to: 45 },
+    {
+      target: root.getByRole('button', { name: /Center map on Cloud/ }),
+      offsetY: 0,
+      from: 60,
+      to: 120,
+    },
+  ]
+  for (const { target, offsetY, from, to } of targets) {
+    const before = await readState()
+    const box = await target.boundingBox()
+    if (!box) throw new Error('Expected the pinch target to be laid out.')
+    await pinch(box.x + box.width / 2, box.y + box.height / 2 + offsetY, from, to)
+    await expect.poll(async () => (await readState()).zoom).toBeGreaterThan(before.zoom + 0.2)
+    expect(await readState()).toMatchObject({ pageScale: 1, selections: 0 })
+  }
+  await expect(area).toHaveCount(0)
+})

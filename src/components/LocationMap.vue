@@ -1,85 +1,95 @@
 <template>
-  <div class="location-map" :data-rendered="mapRendered">
+  <div
+    class="location-map"
+    :data-rendered="mapRendered"
+    @touchstart.passive="trackTouchedElements"
+    @touchend="trackTouchedElements"
+    @touchcancel="trackTouchedElements"
+  >
     <div ref="mapElement" class="location-map__canvas" />
-    <div class="location-map__overlays">
-      <svg
-        v-if="presentation.groups.length"
-        class="location-map__group-areas"
-        :viewBox="`0 0 ${presentation.width} ${presentation.height}`"
-      >
-        <circle
+    <!-- Inside MapLibre's gesture container, pinches and drags that start on an overlay move the map. -->
+    <Teleport :to="gestureContainer" :disabled="!gestureContainer">
+      <div class="location-map__overlays">
+        <svg
+          v-if="presentation.groups.length"
+          class="location-map__group-areas"
+          :viewBox="`0 0 ${presentation.width} ${presentation.height}`"
+        >
+          <circle
+            v-for="group in presentation.groups"
+            :key="group.key"
+            class="location-map__group-area"
+            role="button"
+            tabindex="0"
+            :aria-label="`Show all ${group.members.length} peers in this group`"
+            :cx="group.x"
+            :cy="group.y"
+            :r="group.radiusPx"
+            @click.stop="selectGroup(group)"
+            @keydown.enter.prevent="selectGroup(group)"
+            @keydown.space.prevent="selectGroup(group)"
+          />
+        </svg>
+        <div
           v-for="group in presentation.groups"
           :key="group.key"
-          class="location-map__group-area"
-          role="button"
-          tabindex="0"
-          :aria-label="`Show all ${group.members.length} peers in this group`"
-          :cx="group.x"
-          :cy="group.y"
-          :r="group.radiusPx"
-          @click.stop="selectGroup(group)"
-          @keydown.enter.prevent="selectGroup(group)"
-          @keydown.space.prevent="selectGroup(group)"
-        />
-      </svg>
-      <div
-        v-for="group in presentation.groups"
-        :key="group.key"
-        class="location-map__group"
-        aria-hidden="true"
-        :style="{ left: `${group.x}px`, top: `${group.y}px` }"
-        @click.stop="selectGroup(group)"
-      >
-        <span
-          v-for="member in group.members"
-          :key="member.id"
-          class="location-map__group-member"
+          class="location-map__group"
           aria-hidden="true"
+          :style="{ left: `${group.x}px`, top: `${group.y}px` }"
+          @click.stop="selectGroup(group)"
         >
-          <MapPeerAvatar :location="member" :now="displayNow" />
-        </span>
-      </div>
-      <button
-        v-for="marker in individualAvatars"
-        :key="marker.location.id"
-        class="location-map__single-avatar"
-        type="button"
-        :style="{ left: `${marker.x}px`, top: `${marker.y}px` }"
-        :aria-label="peerMarkerLabel(marker.location)"
-        @click.stop="emit('select', marker.location.id)"
-      >
-        <MapPeerAvatar :location="marker.location" :now="displayNow" />
-      </button>
-      <button
-        v-if="ownMarker"
-        class="location-map__own-marker"
-        type="button"
-        :style="{ left: `${ownMarker.x}px`, top: `${ownMarker.y}px` }"
-        aria-label="Open settings for my location"
-        @click.stop="emit('selectOwn')"
-      >
-        <MapPeerAvatar :location="ownMarker.location" :now="displayNow" />
-      </button>
-      <aside
-        ref="railElement"
-        class="location-map__peer-rail"
-        aria-label="Peers outside or larger than the visible map"
-        :aria-hidden="visibleRailPeers.length === 0"
-      >
+          <span
+            v-for="member in group.members"
+            :key="member.id"
+            class="location-map__group-member"
+            aria-hidden="true"
+          >
+            <MapPeerAvatar :location="member" :now="displayNow" />
+          </span>
+        </div>
         <button
-          v-for="location in visibleRailPeers"
-          :key="location.id"
+          v-for="marker in individualAvatars"
+          :key="marker.location.id"
+          class="location-map__single-avatar"
           type="button"
-          :title="railPeerLabel(location)"
-          :aria-label="railPeerLabel(location)"
-          @click.stop="
-            oversizedPeerIds.has(location.id) ? emit('select', location.id) : centerOn(location)
-          "
+          :style="{ left: `${marker.x}px`, top: `${marker.y}px` }"
+          :aria-label="peerMarkerLabel(marker.location)"
+          @click.stop="emit('select', marker.location.id)"
         >
-          <MapPeerAvatar :location="location" :now="displayNow" />
+          <MapPeerAvatar :location="marker.location" :now="displayNow" />
         </button>
-      </aside>
-    </div>
+        <button
+          v-if="ownMarker"
+          class="location-map__own-marker"
+          type="button"
+          :style="{ left: `${ownMarker.x}px`, top: `${ownMarker.y}px` }"
+          aria-label="Open settings for my location"
+          @click.stop="emit('selectOwn')"
+        >
+          <MapPeerAvatar :location="ownMarker.location" :now="displayNow" />
+        </button>
+        <aside
+          ref="railElement"
+          class="location-map__peer-rail"
+          aria-label="Peers outside or larger than the visible map"
+          :aria-hidden="visibleRailPeers.length === 0"
+        >
+          <button
+            v-for="location in visibleRailPeers"
+            :key="location.id"
+            type="button"
+            :title="railPeerLabel(location)"
+            :aria-label="railPeerLabel(location)"
+            @click.stop="
+              oversizedPeerIds.has(location.id) ? emit('select', location.id) : centerOn(location)
+            "
+          >
+            <MapPeerAvatar :location="location" :now="displayNow" />
+          </button>
+        </aside>
+        <div ref="touchedElementHolder" hidden />
+      </div>
+    </Teleport>
     <p v-if="mapNotice" class="location-map__notice" role="alert">
       {{ mapNotice }}
     </p>
@@ -96,7 +106,7 @@ import {
   type MapMouseEvent,
 } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, onUpdated, ref, shallowRef, watch } from 'vue'
 
 import { describeDiagnosticError, type SessionLogInput } from '../diagnostics/sessionLog.ts'
 import {
@@ -165,6 +175,9 @@ const emit = defineEmits<{
 }>()
 
 const mapElement = ref<HTMLDivElement | null>(null)
+const gestureContainer = shallowRef<HTMLElement>()
+const touchedElementHolder = ref<HTMLElement | null>(null)
+let touchedElements: readonly Node[] = []
 const mapNotice = ref('')
 const mapRendered = ref(false)
 const presentation = ref<MapPresentation>({
@@ -342,8 +355,10 @@ const initialize = (): void => {
       'bottom-right',
     )
     configureMapEvents(map)
+    gestureContainer.value = map.getCanvasContainer()
     verifyMapArchive()
   } catch (error) {
+    gestureContainer.value = undefined
     map?.remove()
     map = null
     runtime.dispose()
@@ -433,6 +448,19 @@ const schedulePresentation = (): void => {
   })
 }
 
+const trackTouchedElements = (event: TouchEvent): void => {
+  touchedElements = Array.from(event.touches, ({ target }) => target as Node)
+  if (touchedElements.length === 0) touchedElementHolder.value?.replaceChildren()
+}
+
+// Touch events keep targeting the element first touched. Regrouping can remove that element
+// mid-pinch, so keep it attached until release or MapLibre never sees the gesture end.
+const retainTouchedElements = (): void => {
+  for (const element of touchedElements) {
+    if (!element.isConnected) touchedElementHolder.value?.append(element.getRootNode())
+  }
+}
+
 const updateTheme = (event: MediaQueryListEvent): void => {
   theme.value = event.matches ? 'dark' : 'light'
   map?.setStyle(createWorldStyle(props.pmtilesUrl, props.mapFamily, theme.value))
@@ -492,6 +520,7 @@ onMounted(() => {
   ageClock = window.setInterval(() => (displayNow.value = Date.now()), 60_000)
   initialize()
 })
+onUpdated(retainTouchedElements)
 onBeforeUnmount(() => {
   railResizeObserver?.disconnect()
   darkScheme.removeEventListener('change', updateTheme)
@@ -512,6 +541,8 @@ onBeforeUnmount(() => {
 
 .location-map {
   position: relative;
+  /* Never pinch-zoom the page from the map or its controls. */
+  touch-action: pan-x pan-y;
 }
 
 .location-map__overlays {
@@ -519,6 +550,8 @@ onBeforeUnmount(() => {
   z-index: 2;
   inset: 0;
   overflow: hidden;
+  /* MapLibre sets its own font on the map container; keep the app font for avatars. */
+  font: 1rem / normal var(--font-family);
   pointer-events: none;
 }
 
