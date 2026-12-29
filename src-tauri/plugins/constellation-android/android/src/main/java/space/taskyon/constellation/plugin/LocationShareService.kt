@@ -358,7 +358,10 @@ class LocationShareService : Service(), LocationListener {
     ShareServiceContract.serviceRunning = true
     ShareServiceContract.startPending = false
     journal = ReliabilityJournal(applicationContext)
-    journal.record("service.created")
+    // Two phones on different builds are otherwise indistinguishable in their logs.
+    journal.record("service.created", "version=" + runCatching {
+      packageManager.getPackageInfo(packageName, 0).versionName
+    }.getOrNull().orEmpty().ifEmpty { "unknown" })
     journal.record("service.power.snapshot", powerConditionsSnapshot(applicationContext))
     recordPreviousProcessExit()
     mainHandler.post(journalHeartbeat)
