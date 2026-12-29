@@ -662,9 +662,9 @@
     },
     {
         "type": "file",
-        "url": "https://registry.npmjs.org/@isaacs/fs-minipass/-/fs-minipass-4.0.1.tgz",
-        "sha512": "c209bd1219768e97aa3f7cf0ffb9a8de4447169e4c10386a01dc32d5f4c69070309e418e56c829bd084bf01e67d6a95bd358d5de7fdb23465f669e65580d64e3",
-        "dest-filename": "fs-minipass-QGlzYWFjcy9mcy1taW5pcGFzc0BucG06NC4wLjE=-c25b6dc159.tgz",
+        "url": "https://registry.npmjs.org/@isaacs/nonrecursive-glob-match/-/nonrecursive-glob-match-1.1.13.tgz",
+        "sha512": "6a9d877456111953adbe5116728e14eabae8286f1e1488d50993e081b081cdcb4643f6ff53a005a5f62241acc4929a3b687c5fe9eeeb2638ee46db5b7200b295",
+        "dest-filename": "nonrecursive-glob-match-QGlzYWFjcy9ub25yZWN1cnNpdmUtZ2xvYi1tYXRjaEBucG06MS4xLjEz-624c1af528.tgz",
         "dest": "flatpak-node/yarn-berry/cache/locator"
     },
     {
@@ -840,6 +840,13 @@
         "url": "https://registry.npmjs.org/@libp2p/webtransport/-/webtransport-6.0.39.tgz",
         "sha512": "dd80afb1c3b46816da18dc477d8a5649d813142ac55cc2e195bcf4d837b3c062390447059fde0c665e0b09e3bc0cfee584473514be6ef35e109691507a5094ee",
         "dest-filename": "webtransport-QGxpYnAycC93ZWJ0cmFuc3BvcnRAbnBtOjYuMC4zOQ==-132231adab.tgz",
+        "dest": "flatpak-node/yarn-berry/cache/locator"
+    },
+    {
+        "type": "file",
+        "url": "https://registry.npmjs.org/@lucide/vue/-/vue-1.50.0.tgz",
+        "sha512": "fdc60062a1c83147156e11983e4f86aa03ea96a4ca0857f21aba57bc7ffacf9bfbb164685811d5898c0eddc3609aea5908163ee16074d7ac0de8291735ccb463",
+        "dest-filename": "vue-QGx1Y2lkZS92dWVAbnBtOjEuNTAuMA==-2790893c97.tgz",
         "dest": "flatpak-node/yarn-berry/cache/locator"
     },
     {
@@ -1558,86 +1565,93 @@
     },
     {
         "type": "file",
-        "url": "https://registry.npmjs.org/@tauri-apps/cli-darwin-arm64/-/cli-darwin-arm64-2.11.5.tgz",
-        "sha512": "b6080e8953a88632077621256e37817c1e35b3a7267ecabe650d0f5f47c4b4276c0dd67d7028b9e1ee6034aeed74f6d1e896dd0deed103891b41dcb2054524fd",
-        "dest-filename": "cli-darwin-arm64-QHRhdXJpLWFwcHMvY2xpLWRhcndpbi1hcm02NEBucG06Mi4xMS41-10c0.tgz",
+        "url": "https://registry.npmjs.org/@tauri-apps/api/-/api-2.13.0.tgz",
+        "sha512": "3b4b8ba4e65c1716c732d912bfcb04e96353ba852ee29387b4a427d11e863c014d25a3a06856be2eb4777a6c358d1580f5e6d50bc3d9512dd0da9f3cd7214dac",
+        "dest-filename": "api-QHRhdXJpLWFwcHMvYXBpQG5wbToyLjEzLjA=-b2ce957e5b.tgz",
         "dest": "flatpak-node/yarn-berry/cache/locator"
     },
     {
         "type": "file",
-        "url": "https://registry.npmjs.org/@tauri-apps/cli-darwin-x64/-/cli-darwin-x64-2.11.5.tgz",
-        "sha512": "4ab3be2826eabc6d48bd53dd973417e06106651403212ae60d8f5b19c5baf032d5141082d3a1fe2e8cfaa32519113531b12311e81e280dfbdb415803e21c6ca9",
-        "dest-filename": "cli-darwin-x64-QHRhdXJpLWFwcHMvY2xpLWRhcndpbi14NjRAbnBtOjIuMTEuNQ==-10c0.tgz",
+        "url": "https://registry.npmjs.org/@tauri-apps/cli-darwin-arm64/-/cli-darwin-arm64-2.13.1.tgz",
+        "sha512": "b4ed5c72c9168ca2fdde0da8e10c3a371590f3357d12754cce18e6190e67796fc7efefac67160869cdd9847115c8cb714eb99665587ea07fa6d716050eb63bb2",
+        "dest-filename": "cli-darwin-arm64-QHRhdXJpLWFwcHMvY2xpLWRhcndpbi1hcm02NEBucG06Mi4xMy4x-10c0.tgz",
         "dest": "flatpak-node/yarn-berry/cache/locator"
     },
     {
         "type": "file",
-        "url": "https://registry.npmjs.org/@tauri-apps/cli-linux-arm-gnueabihf/-/cli-linux-arm-gnueabihf-2.11.5.tgz",
-        "sha512": "a8bace6826bc84b0f94153d0463020397be195314a5e64e589517bef71a0bc00d87166527669dc9c5e7304502476ed6e40af0a7d06c3941530a90619a817c145",
-        "dest-filename": "cli-linux-arm-gnueabihf-QHRhdXJpLWFwcHMvY2xpLWxpbnV4LWFybS1nbnVlYWJpaGZAbnBtOjIuMTEuNQ==-10c0.tgz",
+        "url": "https://registry.npmjs.org/@tauri-apps/cli-darwin-x64/-/cli-darwin-x64-2.13.1.tgz",
+        "sha512": "87d73e559b656ca49b44eb1f6df6f1eca3fc73dbb280bcf81765f248edc193b87e5b7dc6e4b4cc179a4c1af722558dc9967810a487b75b8af27480e0ec13e2b9",
+        "dest-filename": "cli-darwin-x64-QHRhdXJpLWFwcHMvY2xpLWRhcndpbi14NjRAbnBtOjIuMTMuMQ==-10c0.tgz",
         "dest": "flatpak-node/yarn-berry/cache/locator"
     },
     {
         "type": "file",
-        "url": "https://registry.npmjs.org/@tauri-apps/cli-linux-arm64-gnu/-/cli-linux-arm64-gnu-2.11.5.tgz",
-        "sha512": "4eadf6c6942389011d22bbf00eaee5c078577a69f4ef409759d6c2bebf6b762f6bb2ff4d1536d0ea2cd54887cd13ee7d41a7abc6ec2d52d6792310cd59aa1807",
-        "dest-filename": "cli-linux-arm64-gnu-QHRhdXJpLWFwcHMvY2xpLWxpbnV4LWFybTY0LWdudUBucG06Mi4xMS41-10c0.tgz",
+        "url": "https://registry.npmjs.org/@tauri-apps/cli-linux-arm-gnueabihf/-/cli-linux-arm-gnueabihf-2.13.1.tgz",
+        "sha512": "5a8b20c64814168333d178d9491cd1d6f651680d26a6cb1543399fd95b256039ce07f5ccecd7e414d477773df9161239a85ab6ff379106b268b173242bb81d46",
+        "dest-filename": "cli-linux-arm-gnueabihf-QHRhdXJpLWFwcHMvY2xpLWxpbnV4LWFybS1nbnVlYWJpaGZAbnBtOjIuMTMuMQ==-10c0.tgz",
         "dest": "flatpak-node/yarn-berry/cache/locator"
     },
     {
         "type": "file",
-        "url": "https://registry.npmjs.org/@tauri-apps/cli-linux-arm64-musl/-/cli-linux-arm64-musl-2.11.5.tgz",
-        "sha512": "f8e7562a3e40abe0bc1d7ca9438b7ddba57c72956773465c2487614d75a354024791a36ea3c12e411e8a4592875886c926029d30f083a2cbf0cc815a041a8729",
-        "dest-filename": "cli-linux-arm64-musl-QHRhdXJpLWFwcHMvY2xpLWxpbnV4LWFybTY0LW11c2xAbnBtOjIuMTEuNQ==-10c0.tgz",
+        "url": "https://registry.npmjs.org/@tauri-apps/cli-linux-arm64-gnu/-/cli-linux-arm64-gnu-2.13.1.tgz",
+        "sha512": "911ed6ee510b3b1e8511877f71166e20ed6a2b56b05e8167e34af8f24a137d02d26f6d6f2eef4fa1997f5fe4796000c2074014f846f52837c0a48079fac0876f",
+        "dest-filename": "cli-linux-arm64-gnu-QHRhdXJpLWFwcHMvY2xpLWxpbnV4LWFybTY0LWdudUBucG06Mi4xMy4x-10c0.tgz",
         "dest": "flatpak-node/yarn-berry/cache/locator"
     },
     {
         "type": "file",
-        "url": "https://registry.npmjs.org/@tauri-apps/cli-linux-riscv64-gnu/-/cli-linux-riscv64-gnu-2.11.5.tgz",
-        "sha512": "434576863a659720d6f1d590652b084ee4037dc63d069059ba15e431ad93e4014b6409fe1493d7412caf9f158d571468c1d439f579f4415b469ba1c41cd504bf",
-        "dest-filename": "cli-linux-riscv64-gnu-QHRhdXJpLWFwcHMvY2xpLWxpbnV4LXJpc2N2NjQtZ251QG5wbToyLjExLjU=-10c0.tgz",
+        "url": "https://registry.npmjs.org/@tauri-apps/cli-linux-arm64-musl/-/cli-linux-arm64-musl-2.13.1.tgz",
+        "sha512": "373471f8bac6318feee615be87fb006c1a9ed2bdfab121a6e068d469aad3dbc3e7a6cb6e97b29349d08c522089413a259fa35de3ad90a5483523cd747a36e7cc",
+        "dest-filename": "cli-linux-arm64-musl-QHRhdXJpLWFwcHMvY2xpLWxpbnV4LWFybTY0LW11c2xAbnBtOjIuMTMuMQ==-10c0.tgz",
         "dest": "flatpak-node/yarn-berry/cache/locator"
     },
     {
         "type": "file",
-        "url": "https://registry.npmjs.org/@tauri-apps/cli-linux-x64-gnu/-/cli-linux-x64-gnu-2.11.5.tgz",
-        "sha512": "5f3d6cf3b8058d925931028084b6bbed87a208933ac95a20ddff4ec4381577f2b10c8a01d5d039576c4e9cc33e49190e1a4f63bb0201a9eb150235749140740c",
-        "dest-filename": "cli-linux-x64-gnu-QHRhdXJpLWFwcHMvY2xpLWxpbnV4LXg2NC1nbnVAbnBtOjIuMTEuNQ==-10c0.tgz",
+        "url": "https://registry.npmjs.org/@tauri-apps/cli-linux-riscv64-gnu/-/cli-linux-riscv64-gnu-2.13.1.tgz",
+        "sha512": "6b5bfbdb08ed8b520c7c6ef1a4cb2a3e633267e736f3ce84c50236f754810df0d98136d629877a35d5eb2b48eb446524d3d82e1c9f8074c3cb761b6a84a9b333",
+        "dest-filename": "cli-linux-riscv64-gnu-QHRhdXJpLWFwcHMvY2xpLWxpbnV4LXJpc2N2NjQtZ251QG5wbToyLjEzLjE=-10c0.tgz",
         "dest": "flatpak-node/yarn-berry/cache/locator"
     },
     {
         "type": "file",
-        "url": "https://registry.npmjs.org/@tauri-apps/cli-linux-x64-musl/-/cli-linux-x64-musl-2.11.5.tgz",
-        "sha512": "e80f3cc2a0195d91e031a06b1a2cbf0696b81a05277ed5cceeeaae28e78e5c2b8aefcfd7741c4410289c2bfd681e0ad3d7bf5704539a03a950107cac8d19868a",
-        "dest-filename": "cli-linux-x64-musl-QHRhdXJpLWFwcHMvY2xpLWxpbnV4LXg2NC1tdXNsQG5wbToyLjExLjU=-10c0.tgz",
+        "url": "https://registry.npmjs.org/@tauri-apps/cli-linux-x64-gnu/-/cli-linux-x64-gnu-2.13.1.tgz",
+        "sha512": "cf08c58ce8a9773d97e96f47efbc824063d53eb1f2eea4217982b35575d7a10477f485ac4aaca582380867e6adabf1cea1a10cca7e4ec6786080782307b36052",
+        "dest-filename": "cli-linux-x64-gnu-QHRhdXJpLWFwcHMvY2xpLWxpbnV4LXg2NC1nbnVAbnBtOjIuMTMuMQ==-10c0.tgz",
         "dest": "flatpak-node/yarn-berry/cache/locator"
     },
     {
         "type": "file",
-        "url": "https://registry.npmjs.org/@tauri-apps/cli-win32-arm64-msvc/-/cli-win32-arm64-msvc-2.11.5.tgz",
-        "sha512": "b111a017f39b45f2dc4b73ed51dc936c9b641aadc4f8f3594e49ef01447030d52d1f0f4353f045e92e6c8b8df2f654b9c843bd6d624203e18662f9e7e9ca6143",
-        "dest-filename": "cli-win32-arm64-msvc-QHRhdXJpLWFwcHMvY2xpLXdpbjMyLWFybTY0LW1zdmNAbnBtOjIuMTEuNQ==-10c0.tgz",
+        "url": "https://registry.npmjs.org/@tauri-apps/cli-linux-x64-musl/-/cli-linux-x64-musl-2.13.1.tgz",
+        "sha512": "1161cbd736f4773c2884f4759996f5d35a8ccf1fb15ba68a1c0c2f1a08278d37cc8ab92caa5f728f9e7ecbb94274343c8040b549b856ea981cefedac1e642888",
+        "dest-filename": "cli-linux-x64-musl-QHRhdXJpLWFwcHMvY2xpLWxpbnV4LXg2NC1tdXNsQG5wbToyLjEzLjE=-10c0.tgz",
         "dest": "flatpak-node/yarn-berry/cache/locator"
     },
     {
         "type": "file",
-        "url": "https://registry.npmjs.org/@tauri-apps/cli-win32-ia32-msvc/-/cli-win32-ia32-msvc-2.11.5.tgz",
-        "sha512": "6c73afff2c6a7caa48ee2a081508b9c0e7d9ee391b3f3243fd4857639d88fe1ae6137a8d87bd5ca2120fcaa641e46427dcb65e25674250eaa6220ff0e975fe5a",
-        "dest-filename": "cli-win32-ia32-msvc-QHRhdXJpLWFwcHMvY2xpLXdpbjMyLWlhMzItbXN2Y0BucG06Mi4xMS41-10c0.tgz",
+        "url": "https://registry.npmjs.org/@tauri-apps/cli-win32-arm64-msvc/-/cli-win32-arm64-msvc-2.13.1.tgz",
+        "sha512": "353f0b0001fa5ab4867e72e017e2ca0a83655d6cf3b11c3f7703b6cc5b77739f3725984c2ab1eef82943c2090e7b72ff7abce54d3352cec6087b73a73513945e",
+        "dest-filename": "cli-win32-arm64-msvc-QHRhdXJpLWFwcHMvY2xpLXdpbjMyLWFybTY0LW1zdmNAbnBtOjIuMTMuMQ==-10c0.tgz",
         "dest": "flatpak-node/yarn-berry/cache/locator"
     },
     {
         "type": "file",
-        "url": "https://registry.npmjs.org/@tauri-apps/cli-win32-x64-msvc/-/cli-win32-x64-msvc-2.11.5.tgz",
-        "sha512": "bda68e99abea742792ee83226f66da9c165e9a0ac2e6fe78b52930a0157e6f1ad741985066b3b013610eda2e31f821cdb6f41433fe9b4acde2ca664c02cc9c5a",
-        "dest-filename": "cli-win32-x64-msvc-QHRhdXJpLWFwcHMvY2xpLXdpbjMyLXg2NC1tc3ZjQG5wbToyLjExLjU=-10c0.tgz",
+        "url": "https://registry.npmjs.org/@tauri-apps/cli-win32-ia32-msvc/-/cli-win32-ia32-msvc-2.13.1.tgz",
+        "sha512": "6b7030121e1be177797277e5b53654f8804b6090698b1026cda74695936bd81ce3276651113a5e844e7ceda6f43580ade0b4a709a1c41ed14fb88e529519eeef",
+        "dest-filename": "cli-win32-ia32-msvc-QHRhdXJpLWFwcHMvY2xpLXdpbjMyLWlhMzItbXN2Y0BucG06Mi4xMy4x-10c0.tgz",
         "dest": "flatpak-node/yarn-berry/cache/locator"
     },
     {
         "type": "file",
-        "url": "https://registry.npmjs.org/@tauri-apps/cli/-/cli-2.11.5.tgz",
-        "sha512": "61b789ead72d368a38d29bab3b8bb711ea37455aa6b2326bd0da0a411bbee29bcee2030bce48ed6bbc7493de92c522e6c7ead0fbcba6d5384e970f872e9805ba",
-        "dest-filename": "cli-QHRhdXJpLWFwcHMvY2xpQG5wbToyLjExLjU=-cea6cb7aba.tgz",
+        "url": "https://registry.npmjs.org/@tauri-apps/cli-win32-x64-msvc/-/cli-win32-x64-msvc-2.13.1.tgz",
+        "sha512": "151e5eead8b934a431a2af1f67708860783ebd7213a1e2eaa19ad69b116f2f845ec5f292cdd5ef9bfd5906d8d260be84119a17a981a7fe22f3c544fa0ab1c915",
+        "dest-filename": "cli-win32-x64-msvc-QHRhdXJpLWFwcHMvY2xpLXdpbjMyLXg2NC1tc3ZjQG5wbToyLjEzLjE=-10c0.tgz",
+        "dest": "flatpak-node/yarn-berry/cache/locator"
+    },
+    {
+        "type": "file",
+        "url": "https://registry.npmjs.org/@tauri-apps/cli/-/cli-2.13.1.tgz",
+        "sha512": "bd667058a4289d8563f36296c4b5d77d8e2feb06a8e77b7ec85683bf07bec2276ca31ed4276c8997333f44a3c54728cd001920f514c6ea6ed0a6b999bb21e4ee",
+        "dest-filename": "cli-QHRhdXJpLWFwcHMvY2xpQG5wbToyLjEzLjE=-cfb3706583.tgz",
         "dest": "flatpak-node/yarn-berry/cache/locator"
     },
     {
@@ -1652,6 +1666,13 @@
         "url": "https://registry.npmjs.org/@tauri-apps/plugin-geolocation/-/plugin-geolocation-2.3.3.tgz",
         "sha512": "f130c8f584bd2367978f523051f7a2158e0e2e48556a7d3cbe98074924ccd6d97ba7f7cd03b00f952e900202d7f63ef7cea569e4f97d1eb1471b6809b48ba7aa",
         "dest-filename": "plugin-geolocation-QHRhdXJpLWFwcHMvcGx1Z2luLWdlb2xvY2F0aW9uQG5wbToyLjMuMw==-f59c3c29ab.tgz",
+        "dest": "flatpak-node/yarn-berry/cache/locator"
+    },
+    {
+        "type": "file",
+        "url": "https://registry.npmjs.org/@types/emscripten/-/emscripten-1.41.6.tgz",
+        "sha512": "b8dfbd8bc6c54f90947197f2204603ad2b9e0021322866d4b39902ffbd831a5659a229e1f38b097d55748bc50e243d5ab1dce4bcb3c146b2ace35919f0c7445e",
+        "dest-filename": "emscripten-QHR5cGVzL2Vtc2NyaXB0ZW5AbnBtOjEuNDEuNg==-b51a730b6c.tgz",
         "dest": "flatpak-node/yarn-berry/cache/locator"
     },
     {
@@ -1810,6 +1831,13 @@
     },
     {
         "type": "file",
+        "url": "https://registry.npmjs.org/@vue/compiler-core/-/compiler-core-3.5.42.tgz",
+        "sha512": "d987b58a532d297c65f2a654ad0e63d027607a7169fc71509ad6baadf4727c4b131baf4be9693eb56b8da07607331f44f2d1764a5bdd83516ec03bc05ddcb52d",
+        "dest-filename": "compiler-core-QHZ1ZS9jb21waWxlci1jb3JlQG5wbTozLjUuNDI=-9229c0990a.tgz",
+        "dest": "flatpak-node/yarn-berry/cache/locator"
+    },
+    {
+        "type": "file",
         "url": "https://registry.npmjs.org/@vue/compiler-core/-/compiler-core-3.5.43.tgz",
         "sha512": "cdd88b8676ded5042a8034fcc59329366caa677aa523efd0fc51d0728e7b2b097f6f4e47842ccde9e54637d414f6b6e06b80ab4b41f949863c5461d90adff51e",
         "dest-filename": "compiler-core-QHZ1ZS9jb21waWxlci1jb3JlQG5wbTozLjUuNDM=-a6aa1a3e85.tgz",
@@ -1817,9 +1845,30 @@
     },
     {
         "type": "file",
+        "url": "https://registry.npmjs.org/@vue/compiler-dom/-/compiler-dom-3.5.42.tgz",
+        "sha512": "a9b850644166c9cafe9e2feacae71c4b8b2e70d37b5406c37db92f37158e5f655f8059bdd0c36cdff52144d2a83cc108567d05f207656232cfbeac47c0779038",
+        "dest-filename": "compiler-dom-QHZ1ZS9jb21waWxlci1kb21AbnBtOjMuNS40Mg==-70e88612b9.tgz",
+        "dest": "flatpak-node/yarn-berry/cache/locator"
+    },
+    {
+        "type": "file",
         "url": "https://registry.npmjs.org/@vue/compiler-dom/-/compiler-dom-3.5.43.tgz",
         "sha512": "3c4668024dcd426b27fde8cccd2382c9362ac06a9cceb5a6ef43ee8412a38efd7e4c2a1001a3bfccea8dc2357e8689e536cb53e482f1b5cfbcafc5147e3fa211",
         "dest-filename": "compiler-dom-QHZ1ZS9jb21waWxlci1kb21AbnBtOjMuNS40Mw==-7176866486.tgz",
+        "dest": "flatpak-node/yarn-berry/cache/locator"
+    },
+    {
+        "type": "file",
+        "url": "https://registry.npmjs.org/@vue/compiler-sfc/-/compiler-sfc-3.5.42.tgz",
+        "sha512": "7e4080141e2891c00034631385ba169d2729fe0cd68d4d194a45678d3222a6598c0eadaeab4b480778fec55bb8ae1bf9aef3a0072482cacb9d99b31deb1451ab",
+        "dest-filename": "compiler-sfc-QHZ1ZS9jb21waWxlci1zZmNAbnBtOjMuNS40Mg==-10df6550ce.tgz",
+        "dest": "flatpak-node/yarn-berry/cache/locator"
+    },
+    {
+        "type": "file",
+        "url": "https://registry.npmjs.org/@vue/compiler-ssr/-/compiler-ssr-3.5.42.tgz",
+        "sha512": "c662e4df02e46e2ccf0222f2a268e0145a2c7f6cacf5be4685bfa887f936b67be2a4dcfc385ad03a24dc582cf22bb329069f4a9321ad7ef81f2d48af6e6b8660",
+        "dest-filename": "compiler-ssr-QHZ1ZS9jb21waWxlci1zc3JAbnBtOjMuNS40Mg==-6fac96cd40.tgz",
         "dest": "flatpak-node/yarn-berry/cache/locator"
     },
     {
@@ -1855,6 +1904,41 @@
         "url": "https://registry.npmjs.org/@vue/language-core/-/language-core-3.0.7.tgz",
         "sha512": "d2caaacaa2741a7df7247dd3748b192c2659f06af8930960f2260e9ceac30e424a4a316eae5418fdb105431e73b3b497d82fdb8cc9263d8abf362c98d5f4ce93",
         "dest-filename": "language-core-QHZ1ZS9sYW5ndWFnZS1jb3JlQG5wbTozLjAuNw==-7cc7ecdc23.tgz",
+        "dest": "flatpak-node/yarn-berry/cache/locator"
+    },
+    {
+        "type": "file",
+        "url": "https://registry.npmjs.org/@vue/reactivity/-/reactivity-3.5.42.tgz",
+        "sha512": "4f334d7caa5bee10f16d096dc00badf150d003960ff81b919719ed1d4b918f22b094cbe600f6ecdee9e10af89e8a389f63abc57d5070b12ef01bf0bbbaaf9b11",
+        "dest-filename": "reactivity-QHZ1ZS9yZWFjdGl2aXR5QG5wbTozLjUuNDI=-05cfa78438.tgz",
+        "dest": "flatpak-node/yarn-berry/cache/locator"
+    },
+    {
+        "type": "file",
+        "url": "https://registry.npmjs.org/@vue/runtime-core/-/runtime-core-3.5.42.tgz",
+        "sha512": "f6e002b6e1eceef246926e41a77c6ee314432c54c8632e43831a53a158ea1880210042b041fb1a2ef28836133a9c5569e9b64f44519d0ea775839d8ca8ab28b4",
+        "dest-filename": "runtime-core-QHZ1ZS9ydW50aW1lLWNvcmVAbnBtOjMuNS40Mg==-974fb63e52.tgz",
+        "dest": "flatpak-node/yarn-berry/cache/locator"
+    },
+    {
+        "type": "file",
+        "url": "https://registry.npmjs.org/@vue/runtime-dom/-/runtime-dom-3.5.42.tgz",
+        "sha512": "aec0a686258b691c4696d2f0865096c989059fb5806ca461d2ad7b799d40e83aba7aa73600243ad4822bcb1cf42ebb2f0b31d28a52c0f491e8bd5c0cf02344da",
+        "dest-filename": "runtime-dom-QHZ1ZS9ydW50aW1lLWRvbUBucG06My41LjQy-6cc1502deb.tgz",
+        "dest": "flatpak-node/yarn-berry/cache/locator"
+    },
+    {
+        "type": "file",
+        "url": "https://registry.npmjs.org/@vue/server-renderer/-/server-renderer-3.5.42.tgz",
+        "sha512": "dbefb9754c984b882fa3bc505d2102503841ed34b468e97949e55f0b9a92ab52607e18ef7a0c35cea8704c84778a667e4183c9430f607dc16f5c6023199eda8d",
+        "dest-filename": "server-renderer-QHZ1ZS9zZXJ2ZXItcmVuZGVyZXJAbnBtOjMuNS40Mg==-0a9d6964b9.tgz",
+        "dest": "flatpak-node/yarn-berry/cache/locator"
+    },
+    {
+        "type": "file",
+        "url": "https://registry.npmjs.org/@vue/shared/-/shared-3.5.42.tgz",
+        "sha512": "dab3f17b1d6341fe23be5f4c38797a61a5c23dcacdab3fc5b2d30e121dd0598fbf38c13d9d04ef97d598782c215bb0058da4744a79e0646969ff0911eab908ea",
+        "dest-filename": "shared-QHZ1ZS9zaGFyZWRAbnBtOjMuNS40Mg==-9926d037d7.tgz",
         "dest": "flatpak-node/yarn-berry/cache/locator"
     },
     {
@@ -1992,6 +2076,13 @@
     },
     {
         "type": "file",
+        "url": "https://registry.npmjs.org/brace-expansion/-/brace-expansion-5.1.0.tgz",
+        "sha512": "69ad750efe3dd462a762ac5aba5dda449d2ccdec3bc8c24c7d93e7a83e383631ab657a23eb6978d4e1030e97690b8784d8ff3cbc115f2ee4b2461a46f75354be",
+        "dest-filename": "brace-expansion-YnJhY2UtZXhwYW5zaW9uQG5wbTo1LjEuMA==-e45471e383.tgz",
+        "dest": "flatpak-node/yarn-berry/cache/locator"
+    },
+    {
+        "type": "file",
         "url": "https://registry.npmjs.org/braces/-/braces-3.0.3.tgz",
         "sha512": "c906d780efce499543d88b222e5ae8fbb1dfe90d7c109aca484b1da0ccca78f29772dde0bc3f282dc390748cc6ba9af9163f840def203bf9717350737cca71bc",
         "dest-filename": "braces-YnJhY2VzQG5wbTozLjAuMw==-7c6dfd30c3.tgz",
@@ -2048,13 +2139,6 @@
     },
     {
         "type": "file",
-        "url": "https://registry.npmjs.org/chownr/-/chownr-3.0.0.tgz",
-        "sha512": "f88c7363d05939077f5ee60f466aef1158c5fe7aa3e64813e2412aed5a1fac3a0cd4cc6846311692b082dc4b4b8b9f5355ac314c09fea2b27015072ba84375fa",
-        "dest-filename": "chownr-Y2hvd25yQG5wbTozLjAuMA==-43925b8770.tgz",
-        "dest": "flatpak-node/yarn-berry/cache/locator"
-    },
-    {
-        "type": "file",
         "url": "https://registry.npmjs.org/cliui/-/cliui-6.0.0.tgz",
         "sha512": "b7ac1b82da025ef033b2ded0817c4962a3edd2eb047db81075fb443db2cbfdcbefe873c4e5582fa82b80203474360539d9db3aac5c2aae06a434bac712309bad",
         "dest-filename": "cliui-Y2xpdWlAbnBtOjYuMC4w-35229b1bb4.tgz",
@@ -2104,9 +2188,16 @@
     },
     {
         "type": "file",
-        "url": "https://registry.npmjs.org/cross-spawn/-/cross-spawn-7.0.6.tgz",
-        "sha512": "b95d903963f69d6ceccb668ca7c69189b862f5d9731791e0879487681f4e893184c834e2249cb1d2ecb9d505ddc966ed00736e6b85c9cd429c6b73b3294777bc",
-        "dest-filename": "cross-spawn-Y3Jvc3Mtc3Bhd25AbnBtOjcuMC42-053ea8b213.tgz",
+        "url": "https://registry.npmjs.org/cross-spawn/-/cross-spawn-7.1.2.tgz",
+        "sha512": "f013cadabfac2960bcb038a74702f0ac532ada55d3041c33618101f4b882ce77ccbab3a2e053af41f96add738b186f873dd3125697be93fb3debe02d0c43a03e",
+        "dest-filename": "cross-spawn-Y3Jvc3Mtc3Bhd25AbnBtOjcuMS4y-cecdc14ace.tgz",
+        "dest": "flatpak-node/yarn-berry/cache/locator"
+    },
+    {
+        "type": "file",
+        "url": "https://registry.npmjs.org/csstype/-/csstype-3.2.4.tgz",
+        "sha512": "3e829aa0fcd06a99c4a2a5129c7c75bba5ba92ef0254480ab27a669b35379b59f09227693c143c57f66adbe6d636bb0e2a828bc1319d6f1eb117b0573f5ccb55",
+        "dest-filename": "csstype-Y3NzdHlwZUBucG06My4yLjQ=-29568f520e.tgz",
         "dest": "flatpak-node/yarn-berry/cache/locator"
     },
     {
@@ -2951,6 +3042,13 @@
     },
     {
         "type": "file",
+        "url": "https://registry.npmjs.org/minimatch/-/minimatch-11.0.8.tgz",
+        "sha512": "9c542e6124d5ac6bf2b15069b39221fb405d9d814dfc28f70bcd7aafafa9ef22be147ad52c61383b837d005c3292b94d96f3361d8b7e45a775522ae8ea1f3c22",
+        "dest-filename": "minimatch-bWluaW1hdGNoQG5wbToxMS4wLjg=-9f4cfaa792.tgz",
+        "dest": "flatpak-node/yarn-berry/cache/locator"
+    },
+    {
+        "type": "file",
         "url": "https://registry.npmjs.org/minimatch/-/minimatch-3.1.5.tgz",
         "sha512": "5608d652c9e74fa9fe35493a799abbef37857695b62d60f33facc51ab09b1d789836e9790f3aa4d871d0e6e147d83356e576e9f3e8d5cda78db7de2cb04125e3",
         "dest-filename": "minimatch-bWluaW1hdGNoQG5wbTozLjEuNQ==-2ecbdc0d33.tgz",
@@ -2961,20 +3059,6 @@
         "url": "https://registry.npmjs.org/minimist/-/minimist-1.2.8.tgz",
         "sha512": "db2c8047ca8190ddd8ba17896a7529582e54ddb6f9a2c0f2c0d07c4730d5943c031dba1c009bdeaaa8f5bbcf92543ee39164f8cafb070a95aaa96a80c5bd3308",
         "dest-filename": "minimist-bWluaW1pc3RAbnBtOjEuMi44-19d3fcdca0.tgz",
-        "dest": "flatpak-node/yarn-berry/cache/locator"
-    },
-    {
-        "type": "file",
-        "url": "https://registry.npmjs.org/minipass/-/minipass-7.1.3.tgz",
-        "sha512": "b44047a839c8a0cff5ad7304d738246bd83a43695ca029311cbb9cece0c9e41c5b3f977873667970682d5c092ee7ddb4d02c7b762b874ce61f4810fc9fa9a6f0",
-        "dest-filename": "minipass-bWluaXBhc3NAbnBtOjcuMS4z-539da88dac.tgz",
-        "dest": "flatpak-node/yarn-berry/cache/locator"
-    },
-    {
-        "type": "file",
-        "url": "https://registry.npmjs.org/minizlib/-/minizlib-3.1.0.tgz",
-        "sha512": "299c58a350549160f64d514baf4310a0cf2f5148a0583dcb943f376bfef906a0bee2a1341dbd55a39bf516071f68d5ef7d7cebfb912143a8a783f09a0628d397",
-        "dest-filename": "minizlib-bWluaXpsaWJAbnBtOjMuMS4w-5aad75ab00.tgz",
         "dest": "flatpak-node/yarn-berry/cache/locator"
     },
     {
@@ -3056,6 +3140,13 @@
     },
     {
         "type": "file",
+        "url": "https://registry.npmjs.org/nanoid/-/nanoid-3.3.20.tgz",
+        "sha512": "b8a760d86dc63422909fd6f260ea716c6aab4f67c63b9291b7927ff1bde9a24f2b4faab119617a871332262118b407fe155c98b83f6145a0ea5f9b8f15827865",
+        "dest-filename": "nanoid-bmFub2lkQG5wbTozLjMuMjA=-856e8bf3bd.tgz",
+        "dest": "flatpak-node/yarn-berry/cache/locator"
+    },
+    {
+        "type": "file",
         "url": "https://registry.npmjs.org/nanoid/-/nanoid-6.0.1.tgz",
         "sha512": "df0552de2e75a44da98b59391452fff790467d54b4912b2f0d5b865c73adc68c7f4f2c149ad82afb7aa24ce4dbb3d27b29f1da5cf88dd7bd64fc0e9d06769717",
         "dest-filename": "nanoid-bmFub2lkQG5wbTo2LjAuMQ==-5b362ad982.tgz",
@@ -3077,9 +3168,9 @@
     },
     {
         "type": "file",
-        "url": "https://registry.npmjs.org/node-gyp/-/node-gyp-13.0.2.tgz",
-        "sha512": "4974efc373f1ce7a68c1884948e0fd9954018036824d65df7d7fb0419b10ecf6dc4d5f3a4ec5c251c4998479ec90542faef9ff39d4b324f32ca6d4f6a488fdc3",
-        "dest-filename": "node-gyp-bm9kZS1neXBAbnBtOjEzLjAuMg==-29d33ccf47.tgz",
+        "url": "https://registry.npmjs.org/node-gyp/-/node-gyp-13.2.0.tgz",
+        "sha512": "851346ce097e8a4759a2eadce5c8bf5fec6ce1bb088b75eca49b5d4d3a540d63b893d4b9bc900587f407e8f7df16ddb6f46ca5f9894ef94e6918ae2e8e463f18",
+        "dest-filename": "node-gyp-bm9kZS1neXBAbnBtOjEzLjIuMA==-b5fdf5faab.tgz",
         "dest": "flatpak-node/yarn-berry/cache/locator"
     },
     {
@@ -3315,9 +3406,23 @@
     },
     {
         "type": "file",
+        "url": "https://registry.npmjs.org/postcss-selector-parser/-/postcss-selector-parser-6.1.6.tgz",
+        "sha512": "04af3bfd082d8b70c87204b63da095a2d7852248c816f089062cd90c85528dd945360e09bfe491a9b37624e35bfea4141f8645a9f5d817e8b3835e56d87551bc",
+        "dest-filename": "postcss-selector-parser-cG9zdGNzcy1zZWxlY3Rvci1wYXJzZXJAbnBtOjYuMS42-553c0eee43.tgz",
+        "dest": "flatpak-node/yarn-berry/cache/locator"
+    },
+    {
+        "type": "file",
         "url": "https://registry.npmjs.org/postcss/-/postcss-8.5.28.tgz",
         "sha512": "451bb3a83b6de58f61deabb3e615a12be4cf9ec995b3a5b0494e8b90931e6381ecb54103b984c6f1425275ac0c4739b302d57e284a06f0ddd0836a8bcb9bccfc",
         "dest-filename": "postcss-cG9zdGNzc0BucG06OC41LjI4-9fe44215a6.tgz",
+        "dest": "flatpak-node/yarn-berry/cache/locator"
+    },
+    {
+        "type": "file",
+        "url": "https://registry.npmjs.org/postcss/-/postcss-8.5.34.tgz",
+        "sha512": "3f54338f45d766331d6bbe02eea8959c11bdd1428d6f235400e7904415bc5fadd1b08315e7b81ebd1aa39e410b770b59fd2dbfb90164b09866c2e37cc5284b3f",
+        "dest-filename": "postcss-cG9zdGNzc0BucG06OC41LjM0-8345019777.tgz",
         "dest": "flatpak-node/yarn-berry/cache/locator"
     },
     {
@@ -3581,6 +3686,13 @@
     },
     {
         "type": "file",
+        "url": "https://registry.npmjs.org/source-map-js/-/source-map-js-1.2.4.tgz",
+        "sha512": "27b66332f1ddf4ed5f713ff9574f5059a69297605b5b1dc5e8ed3cb2975ef3635a99ff540741b145520f88d6d5b1d2a4a22cc7892a53a1da37be9d9b032f7530",
+        "dest-filename": "source-map-js-c291cmNlLW1hcC1qc0BucG06MS4yLjQ=-b0fb346b14.tgz",
+        "dest": "flatpak-node/yarn-berry/cache/locator"
+    },
+    {
+        "type": "file",
         "url": "https://registry.npmjs.org/source-map/-/source-map-0.7.6.tgz",
         "sha512": "8b9bafb7c0b78a489678d65255935671f64f22d1503ac6135003a47143c677c0ea0f2d6e3948a48ede5d1beb91970caf475d3c15bf4339de06bd77d3d0ddbfb9",
         "dest-filename": "source-map-c291cmNlLW1hcEBucG06MC43LjY=-59f6f05538.tgz",
@@ -3637,9 +3749,16 @@
     },
     {
         "type": "file",
-        "url": "https://registry.npmjs.org/tar/-/tar-7.5.22.tgz",
-        "sha512": "3053bf433bed00e9896e484e6824ef6c670537d2fd6fe26e9c8b03c1a2a58d239d70b31e6b7349d64f54b33feb8dd7d25d3ab875fcdf792ed6e29e1838000778",
-        "dest-filename": "tar-dGFyQG5wbTo3LjUuMjI=-1311f6be85.tgz",
+        "url": "https://registry.npmjs.org/tagged-tag/-/tagged-tag-1.0.0.tgz",
+        "sha512": "c84158ad586877e85d372c7b8390679246f41bab22f0726eacea0e1200bc07f3b4b972c795a7b2ffae4a46fe9cb9604d84180728044e56973b43262a1398059e",
+        "dest-filename": "tagged-tag-dGFnZ2VkLXRhZ0BucG06MS4wLjA=-91d25c9ffb.tgz",
+        "dest": "flatpak-node/yarn-berry/cache/locator"
+    },
+    {
+        "type": "file",
+        "url": "https://registry.npmjs.org/tar/-/tar-8.2.3.tgz",
+        "sha512": "c1ef8a97d09ec16ed429f5b2b9c6c6d11693335f6902ba3257b9dbd7efe75b7f6bbf4e2b8f745ed3c20076c4800b11836d02d66f04c3b93a164f49d65491c179",
+        "dest-filename": "tar-dGFyQG5wbTo4LjIuMw==-a77d440c82.tgz",
         "dest": "flatpak-node/yarn-berry/cache/locator"
     },
     {
@@ -3763,6 +3882,13 @@
     },
     {
         "type": "file",
+        "url": "https://registry.npmjs.org/type-fest/-/type-fest-5.10.0.tgz",
+        "sha512": "36849da6afd6122020e6c8e6064995fe17f1bfa1c91f836a3cdaea8ed48ee42c119a9b037da7f86de8315b7e0a749ca41ff975c87b700564240917685cef263c",
+        "dest-filename": "type-fest-dHlwZS1mZXN0QG5wbTo1LjEwLjA=-313c5d0e37.tgz",
+        "dest": "flatpak-node/yarn-berry/cache/locator"
+    },
+    {
+        "type": "file",
         "url": "https://registry.npmjs.org/typescript-eslint/-/typescript-eslint-8.70.1.tgz",
         "sha512": "01c586eca0e36764c7357b20c2db4c6869b3562d1515194561fa851d84116c3a45de8c2e61bba22fc73b514addda4f2cdcfa127c842b59fac65df70496b58b60",
         "dest-filename": "typescript-eslint-dHlwZXNjcmlwdC1lc2xpbnRAbnBtOjguNzAuMQ==-9d9a01dca7.tgz",
@@ -3854,6 +3980,13 @@
     },
     {
         "type": "file",
+        "url": "https://registry.npmjs.org/undici/-/undici-8.14.0.tgz",
+        "sha512": "32a33ac2a391628d236f558553014a653156173e9578130f8fda29e47abe46f96b423212402c8b11fc79fbf8aa38b582fcb2f51e5889e6dd0d3f50606295de55",
+        "dest-filename": "undici-dW5kaWNpQG5wbTo4LjE0LjA=-dac88ed300.tgz",
+        "dest": "flatpak-node/yarn-berry/cache/locator"
+    },
+    {
+        "type": "file",
         "url": "https://registry.npmjs.org/unlimited-timeout/-/unlimited-timeout-0.1.0.tgz",
         "sha512": "0f883e9b115e406407cc27e7be28fe477e6e909d3ae7c673b9dc3b8f5ea9e2d0416cd6ac2a428ce12a1c631aa1c13e7103b6bd258583cca904172325462e6c9e",
         "dest-filename": "unlimited-timeout-dW5saW1pdGVkLXRpbWVvdXRAbnBtOjAuMS4w-07b61f3ab7.tgz",
@@ -3889,9 +4022,9 @@
     },
     {
         "type": "file",
-        "url": "https://registry.npmjs.org/vite/-/vite-7.3.7.tgz",
-        "sha512": "0071334ce44c6e2effeda5e9ef0eca679f8309475278bb09cf482b63cc47a5cf431dd61bd2f42ee83a897e6dad3b0de00c4c4d80f8272535f133ab326051da08",
-        "dest-filename": "vite-dml0ZUBucG06Ny4zLjc=-6a3f868a33.tgz",
+        "url": "https://registry.npmjs.org/vite/-/vite-7.3.8.tgz",
+        "sha512": "ded4e2efc3002a1564f61f986555cc43c3ce9a7789b84f7b4143c05ad260847ce11fb040ca2a90382d8a661d4358eb2efd4481d9c4578739cf07269a6ef6177f",
+        "dest-filename": "vite-dml0ZUBucG06Ny4zLjg=-e08583f065.tgz",
         "dest": "flatpak-node/yarn-berry/cache/locator"
     },
     {
@@ -3927,6 +4060,13 @@
         "url": "https://registry.npmjs.org/vue-tsc/-/vue-tsc-3.0.7.tgz",
         "sha512": "0523265bc1861201f292bbfb99193acdf4dd2beb70e0c05963fc7a7c56bb2247572b7b3ff2141169c3e31bdffc60a1432161a10687308ba3e591043ff773a021",
         "dest-filename": "vue-tsc-dnVlLXRzY0BucG06My4wLjc=-2c5ae1ab66.tgz",
+        "dest": "flatpak-node/yarn-berry/cache/locator"
+    },
+    {
+        "type": "file",
+        "url": "https://registry.npmjs.org/vue/-/vue-3.5.42.tgz",
+        "sha512": "e11c874136d0bce3ecdcc7ef50ed52834611aca36703498056dbe9775d938357ca0cdece1c1525d48a929fccc62632bd9c8dcd90da7c7204e956b4990b94d370",
+        "dest-filename": "vue-dnVlQG5wbTozLjUuNDI=-ece1b23f79.tgz",
         "dest": "flatpak-node/yarn-berry/cache/locator"
     },
     {
@@ -3987,9 +4127,9 @@
     },
     {
         "type": "file",
-        "url": "https://registry.npmjs.org/ws/-/ws-8.21.3.tgz",
-        "sha512": "db4d5367f90f5b1a0faff38a5a3aae651d5258a5dcbf1747f9ed71af1f3d6f761b9b32cc1422df9da1b51c52205b324e11667b32fa4afbea1d66e7e0611e7447",
-        "dest-filename": "ws-d3NAbnBtOjguMjEuMw==-7b28dc2863.tgz",
+        "url": "https://registry.npmjs.org/ws/-/ws-8.23.4.tgz",
+        "sha512": "7c2bc15bde74b023d0771b7d867c4cbc135f12ea155feca85f8ec07c557596b3641f65156b9d5e93d338e0c6cd62a27cc8be9a901dc935dcd26068de0efdc333",
+        "dest-filename": "ws-d3NAbnBtOjguMjMuNA==-81233c0455.tgz",
         "dest": "flatpak-node/yarn-berry/cache/locator"
     },
     {
@@ -4004,13 +4144,6 @@
         "url": "https://registry.npmjs.org/y18n/-/y18n-4.0.3.tgz",
         "sha512": "24a86a4cec12aea340d4d639952ced2751ab06252874b326219b8b88368c449fa2b4577e001544f170633af2162fead2a8d0c2ef82c24859a56ff538519e2125",
         "dest-filename": "y18n-eTE4bkBucG06NC4wLjM=-308a2efd7c.tgz",
-        "dest": "flatpak-node/yarn-berry/cache/locator"
-    },
-    {
-        "type": "file",
-        "url": "https://registry.npmjs.org/yallist/-/yallist-5.0.0.tgz",
-        "sha512": "620bd44dfc2ac9ced45d532b07e4889ac5584a64d2f17fed4abb5d35930898cfa7efe413ae2457c978a6d2606b4d735eab3545d0a5868073de8b2562145acd0f",
-        "dest-filename": "yallist-eWFsbGlzdEBucG06NS4wLjA=-a499c81ce6.tgz",
         "dest": "flatpak-node/yarn-berry/cache/locator"
     },
     {
@@ -4039,6 +4172,13 @@
         "url": "https://registry.npmjs.org/zod/-/zod-4.6.7.tgz",
         "sha512": "83c5b60f6914e9af2e9ed734e777d7d6e5412b333bcaa0315bfdf3c24f37fba472176f9228eb95f9cd30043854c335753da19aa66647fab99c5333dffb7086c2",
         "dest-filename": "zod-em9kQG5wbTo0LjYuNw==-4ce2eb1403.tgz",
+        "dest": "flatpak-node/yarn-berry/cache/locator"
+    },
+    {
+        "type": "file",
+        "url": "https://registry.npmjs.org/zxing-wasm/-/zxing-wasm-3.1.5.tgz",
+        "sha512": "8e6c57bd3091fea671333d97c11e95fa72f60650d30f56aec7b656487f4157bed31bdbb89345721db6bf34208704727ad1683a555d102ff48c9497332a1248e3",
+        "dest-filename": "zxing-wasm-enhpbmctd2FzbUBucG06My4xLjU=-860426ec50.tgz",
         "dest": "flatpak-node/yarn-berry/cache/locator"
     },
     {
@@ -4190,173 +4330,5 @@
         "only-arches": [
             "x86_64"
         ]
-    },
-    {
-        "type": "file",
-        "url": "https://registry.npmjs.org/@lucide/vue/-/vue-1.50.0.tgz",
-        "sha512": "fdc60062a1c83147156e11983e4f86aa03ea96a4ca0857f21aba57bc7ffacf9bfbb164685811d5898c0eddc3609aea5908163ee16074d7ac0de8291735ccb463",
-        "dest-filename": "vue-QGx1Y2lkZS92dWVAbnBtOjEuNTAuMA==-2790893c97.tgz",
-        "dest": "flatpak-node/yarn-berry/cache/locator"
-    },
-    {
-        "type": "file",
-        "url": "https://registry.npmjs.org/zxing-wasm/-/zxing-wasm-3.1.5.tgz",
-        "sha512": "8e6c57bd3091fea671333d97c11e95fa72f60650d30f56aec7b656487f4157bed31bdbb89345721db6bf34208704727ad1683a555d102ff48c9497332a1248e3",
-        "dest-filename": "zxing-wasm-enhpbmctd2FzbUBucG06My4xLjU=-860426ec50.tgz",
-        "dest": "flatpak-node/yarn-berry/cache/locator"
-    },
-    {
-        "type": "file",
-        "url": "https://registry.npmjs.org/@types/emscripten/-/emscripten-1.41.6.tgz",
-        "sha512": "b8dfbd8bc6c54f90947197f2204603ad2b9e0021322866d4b39902ffbd831a5659a229e1f38b097d55748bc50e243d5ab1dce4bcb3c146b2ace35919f0c7445e",
-        "dest-filename": "emscripten-QHR5cGVzL2Vtc2NyaXB0ZW5AbnBtOjEuNDEuNg==-b51a730b6c.tgz",
-        "dest": "flatpak-node/yarn-berry/cache/locator"
-    },
-    {
-        "type": "file",
-        "url": "https://registry.npmjs.org/type-fest/-/type-fest-5.10.0.tgz",
-        "sha512": "36849da6afd6122020e6c8e6064995fe17f1bfa1c91f836a3cdaea8ed48ee42c119a9b037da7f86de8315b7e0a749ca41ff975c87b700564240917685cef263c",
-        "dest-filename": "type-fest-dHlwZS1mZXN0QG5wbTo1LjEwLjA=-313c5d0e37.tgz",
-        "dest": "flatpak-node/yarn-berry/cache/locator"
-    },
-    {
-        "type": "file",
-        "url": "https://registry.npmjs.org/tagged-tag/-/tagged-tag-1.0.0.tgz",
-        "sha512": "c84158ad586877e85d372c7b8390679246f41bab22f0726eacea0e1200bc07f3b4b972c795a7b2ffae4a46fe9cb9604d84180728044e56973b43262a1398059e",
-        "dest-filename": "tagged-tag-dGFnZ2VkLXRhZ0BucG06MS4wLjA=-91d25c9ffb.tgz",
-        "dest": "flatpak-node/yarn-berry/cache/locator"
-    },
-    {
-        "type": "file",
-        "url": "https://registry.npmjs.org/@isaacs/nonrecursive-glob-match/-/nonrecursive-glob-match-1.1.0.tgz",
-        "sha512": "18f9bf0dbbe4e512e68519f15c86bb9d3a4ad31b65e04d308f432c96cb8d889d45211394fb6fbd960502fdd805ec4cb84025a17c4b20c6294c44c09d1cf7c37f",
-        "dest-filename": "nonrecursive-glob-match-QGlzYWFjcy9ub25yZWN1cnNpdmUtZ2xvYi1tYXRjaEBucG06MS4xLjA=-89f8535f3d.tgz",
-        "dest": "flatpak-node/yarn-berry/cache/locator"
-    },
-    {
-        "type": "file",
-        "url": "https://registry.npmjs.org/@vue/compiler-core/-/compiler-core-3.5.42.tgz",
-        "sha512": "d987b58a532d297c65f2a654ad0e63d027607a7169fc71509ad6baadf4727c4b131baf4be9693eb56b8da07607331f44f2d1764a5bdd83516ec03bc05ddcb52d",
-        "dest-filename": "compiler-core-QHZ1ZS9jb21waWxlci1jb3JlQG5wbTozLjUuNDI=-9229c0990a.tgz",
-        "dest": "flatpak-node/yarn-berry/cache/locator"
-    },
-    {
-        "type": "file",
-        "url": "https://registry.npmjs.org/@vue/compiler-dom/-/compiler-dom-3.5.42.tgz",
-        "sha512": "a9b850644166c9cafe9e2feacae71c4b8b2e70d37b5406c37db92f37158e5f655f8059bdd0c36cdff52144d2a83cc108567d05f207656232cfbeac47c0779038",
-        "dest-filename": "compiler-dom-QHZ1ZS9jb21waWxlci1kb21AbnBtOjMuNS40Mg==-70e88612b9.tgz",
-        "dest": "flatpak-node/yarn-berry/cache/locator"
-    },
-    {
-        "type": "file",
-        "url": "https://registry.npmjs.org/@vue/compiler-sfc/-/compiler-sfc-3.5.42.tgz",
-        "sha512": "7e4080141e2891c00034631385ba169d2729fe0cd68d4d194a45678d3222a6598c0eadaeab4b480778fec55bb8ae1bf9aef3a0072482cacb9d99b31deb1451ab",
-        "dest-filename": "compiler-sfc-QHZ1ZS9jb21waWxlci1zZmNAbnBtOjMuNS40Mg==-10df6550ce.tgz",
-        "dest": "flatpak-node/yarn-berry/cache/locator"
-    },
-    {
-        "type": "file",
-        "url": "https://registry.npmjs.org/@vue/compiler-ssr/-/compiler-ssr-3.5.42.tgz",
-        "sha512": "c662e4df02e46e2ccf0222f2a268e0145a2c7f6cacf5be4685bfa887f936b67be2a4dcfc385ad03a24dc582cf22bb329069f4a9321ad7ef81f2d48af6e6b8660",
-        "dest-filename": "compiler-ssr-QHZ1ZS9jb21waWxlci1zc3JAbnBtOjMuNS40Mg==-6fac96cd40.tgz",
-        "dest": "flatpak-node/yarn-berry/cache/locator"
-    },
-    {
-        "type": "file",
-        "url": "https://registry.npmjs.org/@vue/reactivity/-/reactivity-3.5.42.tgz",
-        "sha512": "4f334d7caa5bee10f16d096dc00badf150d003960ff81b919719ed1d4b918f22b094cbe600f6ecdee9e10af89e8a389f63abc57d5070b12ef01bf0bbbaaf9b11",
-        "dest-filename": "reactivity-QHZ1ZS9yZWFjdGl2aXR5QG5wbTozLjUuNDI=-05cfa78438.tgz",
-        "dest": "flatpak-node/yarn-berry/cache/locator"
-    },
-    {
-        "type": "file",
-        "url": "https://registry.npmjs.org/@vue/runtime-core/-/runtime-core-3.5.42.tgz",
-        "sha512": "f6e002b6e1eceef246926e41a77c6ee314432c54c8632e43831a53a158ea1880210042b041fb1a2ef28836133a9c5569e9b64f44519d0ea775839d8ca8ab28b4",
-        "dest-filename": "runtime-core-QHZ1ZS9ydW50aW1lLWNvcmVAbnBtOjMuNS40Mg==-974fb63e52.tgz",
-        "dest": "flatpak-node/yarn-berry/cache/locator"
-    },
-    {
-        "type": "file",
-        "url": "https://registry.npmjs.org/@vue/runtime-dom/-/runtime-dom-3.5.42.tgz",
-        "sha512": "aec0a686258b691c4696d2f0865096c989059fb5806ca461d2ad7b799d40e83aba7aa73600243ad4822bcb1cf42ebb2f0b31d28a52c0f491e8bd5c0cf02344da",
-        "dest-filename": "runtime-dom-QHZ1ZS9ydW50aW1lLWRvbUBucG06My41LjQy-6cc1502deb.tgz",
-        "dest": "flatpak-node/yarn-berry/cache/locator"
-    },
-    {
-        "type": "file",
-        "url": "https://registry.npmjs.org/@vue/server-renderer/-/server-renderer-3.5.42.tgz",
-        "sha512": "dbefb9754c984b882fa3bc505d2102503841ed34b468e97949e55f0b9a92ab52607e18ef7a0c35cea8704c84778a667e4183c9430f607dc16f5c6023199eda8d",
-        "dest-filename": "server-renderer-QHZ1ZS9zZXJ2ZXItcmVuZGVyZXJAbnBtOjMuNS40Mg==-0a9d6964b9.tgz",
-        "dest": "flatpak-node/yarn-berry/cache/locator"
-    },
-    {
-        "type": "file",
-        "url": "https://registry.npmjs.org/@vue/shared/-/shared-3.5.42.tgz",
-        "sha512": "dab3f17b1d6341fe23be5f4c38797a61a5c23dcacdab3fc5b2d30e121dd0598fbf38c13d9d04ef97d598782c215bb0058da4744a79e0646969ff0911eab908ea",
-        "dest-filename": "shared-QHZ1ZS9zaGFyZWRAbnBtOjMuNS40Mg==-9926d037d7.tgz",
-        "dest": "flatpak-node/yarn-berry/cache/locator"
-    },
-    {
-        "type": "file",
-        "url": "https://registry.npmjs.org/brace-expansion/-/brace-expansion-5.1.0.tgz",
-        "sha512": "69ad750efe3dd462a762ac5aba5dda449d2ccdec3bc8c24c7d93e7a83e383631ab657a23eb6978d4e1030e97690b8784d8ff3cbc115f2ee4b2461a46f75354be",
-        "dest-filename": "brace-expansion-YnJhY2UtZXhwYW5zaW9uQG5wbTo1LjEuMA==-e45471e383.tgz",
-        "dest": "flatpak-node/yarn-berry/cache/locator"
-    },
-    {
-        "type": "file",
-        "url": "https://registry.npmjs.org/csstype/-/csstype-3.2.4.tgz",
-        "sha512": "3e829aa0fcd06a99c4a2a5129c7c75bba5ba92ef0254480ab27a669b35379b59f09227693c143c57f66adbe6d636bb0e2a828bc1319d6f1eb117b0573f5ccb55",
-        "dest-filename": "csstype-Y3NzdHlwZUBucG06My4yLjQ=-29568f520e.tgz",
-        "dest": "flatpak-node/yarn-berry/cache/locator"
-    },
-    {
-        "type": "file",
-        "url": "https://registry.npmjs.org/minimatch/-/minimatch-11.0.1.tgz",
-        "sha512": "b7e567e835f8c0f0b14b6df2d370b4ba117b4b58e98b519fa8fae79448a9089680db292235b3245650eeb59b66bcb7d171437a47c018565cd3b10ad3e116682d",
-        "dest-filename": "minimatch-bWluaW1hdGNoQG5wbToxMS4wLjE=-a3e744fec3.tgz",
-        "dest": "flatpak-node/yarn-berry/cache/locator"
-    },
-    {
-        "type": "file",
-        "url": "https://registry.npmjs.org/nanoid/-/nanoid-3.3.20.tgz",
-        "sha512": "b8a760d86dc63422909fd6f260ea716c6aab4f67c63b9291b7927ff1bde9a24f2b4faab119617a871332262118b407fe155c98b83f6145a0ea5f9b8f15827865",
-        "dest-filename": "nanoid-bmFub2lkQG5wbTozLjMuMjA=-856e8bf3bd.tgz",
-        "dest": "flatpak-node/yarn-berry/cache/locator"
-    },
-    {
-        "type": "file",
-        "url": "https://registry.npmjs.org/postcss-selector-parser/-/postcss-selector-parser-6.1.6.tgz",
-        "sha512": "04af3bfd082d8b70c87204b63da095a2d7852248c816f089062cd90c85528dd945360e09bfe491a9b37624e35bfea4141f8645a9f5d817e8b3835e56d87551bc",
-        "dest-filename": "postcss-selector-parser-cG9zdGNzcy1zZWxlY3Rvci1wYXJzZXJAbnBtOjYuMS42-553c0eee43.tgz",
-        "dest": "flatpak-node/yarn-berry/cache/locator"
-    },
-    {
-        "type": "file",
-        "url": "https://registry.npmjs.org/postcss/-/postcss-8.5.34.tgz",
-        "sha512": "3f54338f45d766331d6bbe02eea8959c11bdd1428d6f235400e7904415bc5fadd1b08315e7b81ebd1aa39e410b770b59fd2dbfb90164b09866c2e37cc5284b3f",
-        "dest-filename": "postcss-cG9zdGNzc0BucG06OC41LjM0-8345019777.tgz",
-        "dest": "flatpak-node/yarn-berry/cache/locator"
-    },
-    {
-        "type": "file",
-        "url": "https://registry.npmjs.org/source-map-js/-/source-map-js-1.2.4.tgz",
-        "sha512": "27b66332f1ddf4ed5f713ff9574f5059a69297605b5b1dc5e8ed3cb2975ef3635a99ff540741b145520f88d6d5b1d2a4a22cc7892a53a1da37be9d9b032f7530",
-        "dest-filename": "source-map-js-c291cmNlLW1hcC1qc0BucG06MS4yLjQ=-b0fb346b14.tgz",
-        "dest": "flatpak-node/yarn-berry/cache/locator"
-    },
-    {
-        "type": "file",
-        "url": "https://registry.npmjs.org/undici/-/undici-8.14.0.tgz",
-        "sha512": "32a33ac2a391628d236f558553014a653156173e9578130f8fda29e47abe46f96b423212402c8b11fc79fbf8aa38b582fcb2f51e5889e6dd0d3f50606295de55",
-        "dest-filename": "undici-dW5kaWNpQG5wbTo4LjE0LjA=-dac88ed300.tgz",
-        "dest": "flatpak-node/yarn-berry/cache/locator"
-    },
-    {
-        "type": "file",
-        "url": "https://registry.npmjs.org/vue/-/vue-3.5.42.tgz",
-        "sha512": "e11c874136d0bce3ecdcc7ef50ed52834611aca36703498056dbe9775d938357ca0cdece1c1525d48a929fccc62632bd9c8dcd90da7c7204e956b4990b94d370",
-        "dest-filename": "vue-dnVlQG5wbTozLjUuNDI=-ece1b23f79.tgz",
-        "dest": "flatpak-node/yarn-berry/cache/locator"
     }
 ]
