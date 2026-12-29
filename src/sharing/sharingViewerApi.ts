@@ -44,10 +44,11 @@ import {
 } from './stopNotice.ts'
 import {
   constellationProtocolV2,
-  constellationProtocolV3,
+  constellationProtocolV4,
   SHARE_STREAM_PROTOCOLS,
-  SHARE_STREAM_PROTOCOL_V3,
-  parseConstellationMessageV3,
+  SHARE_STREAM_PROTOCOL,
+  SHARE_STREAM_PROTOCOL_V4,
+  parseConstellationMessageV4,
   type ConstellationMessage,
 } from './shareProtocol.ts'
 import { type PendingStopNotice } from './privateStore.ts'
@@ -55,6 +56,8 @@ import { type PendingStopNotice } from './privateStore.ts'
 import type { SharingContext } from './sharingContext.ts'
 import { randomVividPeerColor } from '../identity/peerColor.ts'
 import {
+  FETCH_MAX_LOCATION_AGE_MS,
+  FETCH_WAIT_MS,
   LOCATION_SENSOR_ID,
   followHeartbeatDelayMs,
   randomToken,
@@ -542,7 +545,7 @@ type FollowPort = ReturnType<typeof createProtocolMessagePort>
 type FollowCloser = (explicit?: boolean, eventId?: string) => Promise<boolean>
 
 const openFollowClient = (messagePort: FollowPort) =>
-  createPortClient(messagePort.port, constellationProtocolV3)
+  createPortClient(messagePort.port, constellationProtocolV4)
 type FollowClient = ReturnType<typeof openFollowClient>
 type FollowSession = Awaited<ReturnType<FollowClient['share']['redeem']>>
 type ActiveFollowSession = Extract<FollowSession, { sessionId: string }>
@@ -557,6 +560,10 @@ type FollowState = {
   messagePort: FollowPort
   client: FollowClient
   isV3: boolean
+  acceptsSlowHeartbeat: boolean
+  /** Newest authenticated capture time, including a location that was already known. */
+  latestCapturedAt?: number
+  notifyFetch?: () => void
   lastAccepted?: ObservationReceipt
   previousFollow?: FollowEntry
   previousObservation?: LocationObservationV1
@@ -629,11 +636,13 @@ const openFollowStream = async (node: BrowserLibp2pNode, capability: ShareCapabi
     undefined,
     capability.sourcePeerId,
   )
-  const messagePort = createProtocolMessagePort(stream, parseConstellationMessageV3)
+  const messagePort = createProtocolMessagePort(stream, parseConstellationMessageV4)
   return {
     messagePort,
     client: openFollowClient(messagePort),
-    isV3: stream.protocol === SHARE_STREAM_PROTOCOL_V3,
+    // Receipts and the viewing hint exist in every version after 2.
+    isV3: stream.protocol !== SHARE_STREAM_PROTOCOL,
+    acceptsSlowHeartbeat: stream.protocol === SHARE_STREAM_PROTOCOL_V4,
   }
 }
 
@@ -646,7 +655,7 @@ const createFollowState = (
   node: BrowserLibp2pNode,
   messagePort: FollowPort,
   client: FollowClient,
-  isV3: boolean,
+  versions: Pick<FollowState, 'isV3' | 'acceptsSlowHeartbeat'>,
 ): FollowState => {
   const state: FollowState = {
     url,
@@ -656,7 +665,7 @@ const createFollowState = (
     node,
     messagePort,
     client,
-    isV3,
+    ...versions,
     previousFollow: ctx.followed.get(capability.shareId),
     previousObservation: ctx.received.get(capability.shareId),
     stopBufferingClose: () => undefined,
@@ -793,6 +802,8 @@ const activeFollowEntry = (
     ),
     color: existing?.color ?? colorForNewFollow(ctx, state),
     connected: true,
+    ...(existing?.fetchedAt ? { fetchedAt: existing.fetchedAt } : {}),
+    ...(session.paused === undefined ? {} : { paused: session.paused }),
     approvalPending: false,
     approvalDenied: false,
     saved: existing?.saved ?? state.options.saved ?? true,
@@ -831,6 +842,8 @@ const receiveObservation = async (
     ) {
       throw new Error('Location envelope metadata does not match its encrypted payload.')
     }
+    state.latestCapturedAt = Math.max(state.latestCapturedAt ?? 0, observation.capturedAt)
+    state.notifyFetch?.()
     const current = ctx.received.get(state.capability.shareId)
     const newSource = state.awaitingFirstObservation && current?.sourceId !== observation.sourceId
     if (!newSource && !acceptNewerLocationObservation(current, observation)) return
@@ -950,6 +963,12 @@ const startFollowHeartbeat = (
         ...(state.isV3 ? { viewing: activelyViewing() } : {}),
         ...(state.isV3 && state.lastAccepted ? { receipt: state.lastAccepted } : {}),
       })
+      .then(({ paused }) => {
+        const entry = ctx.followed.get(state.capability.shareId)
+        if (!entry || paused === undefined || entry.paused === paused) return
+        entry.paused = paused
+        ctx.publish()
+      })
       .catch(() => {
         ctx.recordSessionEvent('heartbeat-failed')
         const entry = ctx.followed.get(state.capability.shareId)
@@ -964,7 +983,11 @@ const startFollowHeartbeat = (
         sendHeartbeat()
         schedule()
       },
-      followHeartbeatDelayMs(session.heartbeatIntervalMs, activelyViewing()),
+      followHeartbeatDelayMs(
+        session.heartbeatIntervalMs,
+        activelyViewing(),
+        state.acceptsSlowHeartbeat,
+      ),
     )
   }
   ctx.activeViewingSenders.set(state.capability.shareId, sendHeartbeat)
@@ -1171,15 +1194,59 @@ const activateFollow = async (
       ownerPeerId: state.node.peerId.toString(),
     }),
   )
-  if (state.knownPeerId) {
+  // Names travel on a second stream; a short background fetch leaves them to live mode.
+  if (state.knownPeerId && ctx.followingMode === 'live') {
     await registerFollowNameChannel(ctx, state, session, state.knownPeerId)
   }
   await flushQueuedReturn(ctx, state)
-  await persistActiveFollow(ctx, state, close)
   void state.messagePort.closed.then(onFollowClosed(ctx, state, close, heartbeat, unsubscribe))
+  if (ctx.followingMode === 'fetch') await finishFetch(ctx, state, session, close)
+  await persistActiveFollow(ctx, state, close)
   ctx.publish({
     message: ctx.received.has(state.capability.shareId) ? '' : 'Waiting for the first location…',
   })
+}
+
+/** Resolves once the location is recent, cannot become recent, or took too long. */
+const waitForRecentLocation = (ctx: SharingContext, state: FollowState): Promise<void> =>
+  new Promise((resolve) => {
+    const finish = () => {
+      window.clearTimeout(timer)
+      state.notifyFetch = undefined
+      resolve()
+    }
+    const timer = window.setTimeout(finish, FETCH_WAIT_MS)
+    state.notifyFetch = () => {
+      const age = Date.now() - (state.latestCapturedAt ?? 0)
+      const paused = ctx.followed.get(state.capability.shareId)?.paused === true
+      if (paused || age < FETCH_MAX_LOCATION_AGE_MS) finish()
+    }
+    void state.messagePort.closed.then(finish)
+    state.notifyFetch()
+  })
+
+const finishFetch = async (
+  ctx: SharingContext,
+  state: FollowState,
+  session: ActiveFollowSession,
+  close: FollowCloser,
+) => {
+  await waitForRecentLocation(ctx, state)
+  // A stream that dropped early or a removed follow is not a completed fetch.
+  if (ctx.viewerClosers.get(state.capability.shareId) !== close) return
+  // The app was opened meanwhile: keep this stream instead of dialing a second one.
+  if (ctx.followingMode === 'live') return
+  if (state.isV3 && state.lastAccepted) {
+    await state.client.share
+      .heartbeat({ sessionId: session.sessionId, viewing: false, receipt: state.lastAccepted })
+      .catch(() => undefined)
+  }
+  const entry = ctx.followed.get(state.capability.shareId)
+  if (entry) {
+    entry.connected = false
+    entry.fetchedAt = Date.now()
+  }
+  await close()
 }
 
 const rollbackAcceptedFollow = async (ctx: SharingContext, state: FollowState) => {
@@ -1199,7 +1266,7 @@ const createAcceptShare =
   (ctx: SharingContext): SharingRuntime['acceptShare'] =>
   async (url, options = {}) => {
     const { capability, knownPeerId, node } = await prepareAcceptance(ctx, url, options)
-    const { messagePort, client, isV3 } = await openFollowStream(node, capability)
+    const { messagePort, client, ...versions } = await openFollowStream(node, capability)
     const state = createFollowState(
       ctx,
       url,
@@ -1209,7 +1276,7 @@ const createAcceptShare =
       node,
       messagePort,
       client,
-      isV3,
+      versions,
     )
     try {
       const session = await redeemFollow(capability, node, client)

@@ -369,6 +369,12 @@ test('classifies follow freshness and terminal states explicitly', () => {
   )
 })
 
+test('a sender pause stays visible between contacts but never hides an ended link', () => {
+  assert.equal(followStatusFor({ connected: true, paused: true }), 'paused')
+  assert.equal(followStatusFor({ connected: false, paused: true }), 'paused')
+  assert.equal(followStatusFor({ connected: false, paused: true, terminal: 'revoked' }), 'revoked')
+})
+
 test('shows approval pending before location and distinguishes a denied peer', () => {
   assert.equal(followStatusFor({ connected: false, approvalPending: true }), 'approval-pending')
   assert.equal(followStatusFor({ connected: false, approvalDenied: true }), 'denied')
@@ -615,6 +621,54 @@ test('startup never redials a saved follow previously denied by the sharer', asy
     await new Promise<void>((resolve) => setTimeout(resolve, 0))
     assert.equal(attempts, 0)
   } finally {
+    await runtime.stop()
+    restoreWindow()
+  }
+})
+
+test('fetch mode dials once per due follow, backs off, and live mode dials at once', async () => {
+  const invitation = await testInvitation('sleeping-sender')
+  const initial: PrivateState = {
+    version: 1,
+    privateKey: await testPrivateKey(),
+    shares: [],
+    followed: [{ url: invitation.url, localName: 'Sleeping follow', color: '#438ec9' }],
+  }
+  const restoreWindow = installSyntheticWindow()
+  const originalNow = Date.now
+  let now = originalNow()
+  Date.now = () => now
+  const runtime = createTestRuntime(initial)
+  let attempts = 0
+  const outcomes: string[] = []
+  runtime.subscribeFollowDials((outcome) => outcomes.push(outcome))
+  runtime.acceptShare = async () => {
+    attempts++
+    throw new Error('Synthetic unreachable source')
+  }
+  const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
+  const tick = async () => {
+    now += 300_000
+    runtime.sweep()
+    await settle()
+  }
+  try {
+    runtime.setFollowingMode('fetch')
+    await runtime.initialize()
+    await settle()
+    assert.equal(attempts, 1)
+    assert.deepEqual(outcomes, ['started', 'failed'])
+    for (let index = 0; index < 12; index += 1) await tick()
+    // One hour of an unreachable sender: 5, 10 and then 15 minute gaps, not twelve dials.
+    assert.ok(attempts >= 4 && attempts <= 7, `unexpected dial count ${attempts}`)
+    const backedOff = attempts
+    await runtime.recoverFollowing()
+    assert.equal(attempts, backedOff + 1, 'new network evidence dials immediately, once')
+    runtime.setFollowingMode('live')
+    await settle()
+    assert.equal(attempts, backedOff + 2, 'opening the app does not wait for the backoff')
+  } finally {
+    Date.now = originalNow
     await runtime.stop()
     restoreWindow()
   }

@@ -1,4 +1,5 @@
 import type {
+  FollowDialOutcome,
   FollowDialFailure,
   FollowEntry,
   OldShareSummary,
@@ -53,11 +54,14 @@ import { rotatePendingNotice } from './stopNotice.ts'
 import {
   constellationProtocolV2,
   constellationProtocolV3,
+  constellationProtocolV4,
   SHARE_STREAM_PROTOCOL,
   SHARE_STREAM_PROTOCOLS,
   SHARE_STREAM_PROTOCOL_V3,
+  SHARE_STREAM_PROTOCOL_V4,
   parseConstellationMessage,
   parseConstellationMessageV3,
+  parseConstellationMessageV4,
   type ConstellationMessage,
 } from './shareProtocol.ts'
 import {
@@ -70,6 +74,7 @@ import { recordStoppedViewer, STOP_NOTICE_RETENTION_MS } from './stopNotice.ts'
 
 import type { SharingState } from './sharingState.ts'
 import {
+  BACKGROUND_FOLLOW_RETRY,
   BACKGROUND_HEARTBEAT_INTERVAL_MS,
   HEARTBEAT_INTERVAL_MS,
   MAX_PENDING_VIEWER_APPROVALS_PER_SHARE,
@@ -79,6 +84,7 @@ import {
   appendSessionEvent,
   admitAuthenticatedSession,
   claimSingleRecipient,
+  followFetchDue,
   randomToken,
   rememberRedeemedNonce,
   requireAuthorized,
@@ -961,6 +967,11 @@ const admitRedeemSession = async (
   ctx.publish()
 }
 
+const reportedPause = (ctx: SharingContext, session: SourceSession, share: SourceShare) =>
+  session.reportsPause
+    ? { paused: ctx.paused || Boolean(sharePauseReason(share, ctx.networkRestriction)) }
+    : {}
+
 const handleRedeem = async (
   ctx: SharingContext,
   session: SourceSession,
@@ -994,6 +1005,7 @@ const handleRedeem = async (
     precision: disclosedPrecisionFor(candidate.precision),
     ...(candidate.name ? { sourceName: candidate.name } : {}),
     heartbeatIntervalMs,
+    ...reportedPause(ctx, session, candidate),
   }
 }
 
@@ -1038,7 +1050,7 @@ const handleHeartbeat = (
       ctx.publish()
     }
   }
-  return { receivedAt: session.lastHeartbeatAt }
+  return { receivedAt: session.lastHeartbeatAt, ...reportedPause(ctx, session, share) }
 }
 
 const handleLeave = (
@@ -1206,6 +1218,7 @@ const handleSensorSubscribe = async (
       paused: ctx.paused || Boolean(sharePauseReason(share, ctx.networkRestriction)),
       activeViewingUntil: session.activeViewingUntil,
       viewingRequestedAt: session.viewingRequestedAt,
+      latestCapturedAt: share.latest?.capturedAt,
       now: Date.now(),
     })
   ) {
@@ -1230,7 +1243,7 @@ const handleSensorUnsubscribe = (
 const createSourceSession = (
   messagePort: ReturnType<typeof createProtocolMessagePort>,
   connection: { remotePeer: { toString: () => string } },
-  receiptCapable: boolean,
+  protocol: string | undefined,
   onSend: (type: string) => void,
 ): SourceSession => ({
   peerId: connection.remotePeer.toString(),
@@ -1240,7 +1253,8 @@ const createSourceSession = (
     onSend(message.type)
     messagePort.port.send(message)
   },
-  receiptCapable,
+  receiptCapable: protocol === SHARE_STREAM_PROTOCOL_V3 || protocol === SHARE_STREAM_PROTOCOL_V4,
+  reportsPause: protocol === SHARE_STREAM_PROTOCOL_V4,
   delivery: { pending: [], lastConfirmedAt: null },
   lastHeartbeatAt: Date.now(),
 })
@@ -1253,12 +1267,14 @@ export const handleIncomingStream =
     expectedShareId?: string,
   ): void => {
     ctx.recordSessionEvent('stream-open')
-    const isV3 = stream.protocol === SHARE_STREAM_PROTOCOL_V3
-    const messagePort = createProtocolMessagePort(
-      stream,
-      isV3 ? parseConstellationMessageV3 : parseConstellationMessage,
-    )
-    const session = createSourceSession(messagePort, connection, isV3, (type) => {
+    const parseMessage =
+      stream.protocol === SHARE_STREAM_PROTOCOL_V4
+        ? parseConstellationMessageV4
+        : stream.protocol === SHARE_STREAM_PROTOCOL_V3
+          ? parseConstellationMessageV3
+          : parseConstellationMessage
+    const messagePort = createProtocolMessagePort<unknown>(stream, parseMessage)
+    const session = createSourceSession(messagePort, connection, stream.protocol, (type) => {
       if (type === 'observation') ctx.traffic.message('observation')
       else if (type === 'closed') ctx.traffic.message('closed')
     })
@@ -1292,13 +1308,13 @@ export const handleIncomingStream =
           handleSensorUnsubscribe(session, state, request),
       },
     }
-    const stopServer = isV3
-      ? createPortServer(messagePort.port, constellationProtocolV3, handlers, {
-          onError: () => undefined,
-        })
-      : createPortServer(messagePort.port, constellationProtocolV2, handlers, {
-          onError: () => undefined,
-        })
+    const options = { onError: () => undefined }
+    const stopServer =
+      stream.protocol === SHARE_STREAM_PROTOCOL_V4
+        ? createPortServer(messagePort.port, constellationProtocolV4, handlers, options)
+        : stream.protocol === SHARE_STREAM_PROTOCOL_V3
+          ? createPortServer(messagePort.port, constellationProtocolV3, handlers, options)
+          : createPortServer(messagePort.port, constellationProtocolV2, handlers, options)
     void messagePort.closed.then(() => {
       stopServer()
       ctx.removeSession(session, 'transport-closed')
@@ -1869,6 +1885,9 @@ export const reconnectSavedFollow = async (
   shareId: string,
   entry: FollowEntry,
 ): Promise<void> => {
+  const report = (outcome: FollowDialOutcome) =>
+    ctx.followDialObservers.forEach((observer) => observer(outcome))
+  report('started')
   try {
     await ctx.runtimeApi!.acceptShare(entry.url, {
       localName: entry.localName,
@@ -1876,17 +1895,37 @@ export const reconnectSavedFollow = async (
     })
     ctx.followDialFailures.delete(shareId)
     ctx.followRetries.delete(shareId)
+    report('succeeded')
   } catch (error) {
     recordFollowDialFailure(ctx)(shareId, followDialFailureReason(error, ctx.followed.get(shareId)))
     const failures = (ctx.followRetries.get(shareId)?.failures ?? 0) + 1
     ctx.followRetries.set(shareId, {
       failures,
-      nextAt: Date.now() + retryBackoffMs({ ...FOLLOW_RETRY, failures, random: Math.random() }),
+      nextAt:
+        Date.now() +
+        retryBackoffMs({
+          ...(ctx.followingMode === 'fetch' ? BACKGROUND_FOLLOW_RETRY : FOLLOW_RETRY),
+          failures,
+          random: Math.random(),
+        }),
     })
+    report('failed')
   }
 }
 
-const reconnectFollow = (ctx: SharingContext, shareId: string, entry: FollowEntry, now: number) => {
+const followRetryDue = (ctx: SharingContext, shareId: string, entry: FollowEntry, now: number) => {
+  const retryAt = ctx.followRetries.get(shareId)?.nextAt ?? 0
+  return ctx.followingMode === 'fetch'
+    ? followFetchDue({ now, fetchedAt: entry.fetchedAt, retryAt })
+    : now >= retryAt
+}
+
+const reconnectFollow = (
+  ctx: SharingContext,
+  shareId: string,
+  entry: FollowEntry,
+  now: number,
+): Promise<void> | undefined => {
   if (ctx.returnShareReceiver === 'external' || ctx.followersSuspended) return
   if (entry.connected || ctx.viewerClosers.has(shareId) || ctx.reconnecting.has(shareId)) return
   if (entry.terminal || entry.approvalDenied) return
@@ -1911,16 +1950,19 @@ const reconnectFollow = (ctx: SharingContext, shareId: string, entry: FollowEntr
     return
   }
   // Offline dials cannot succeed; failed dials wait for their backoff delay.
-  if (!ctx.online || now < (ctx.followRetries.get(shareId)?.nextAt ?? 0)) return
+  if (!ctx.online || !followRetryDue(ctx, shareId, entry, now)) return
   ctx.reconnecting.add(shareId)
-  void reconnectSavedFollow(ctx, shareId, entry).finally(() => ctx.reconnecting.delete(shareId))
+  return reconnectSavedFollow(ctx, shareId, entry).finally(() => ctx.reconnecting.delete(shareId))
 }
 
-const sweepFollows = (ctx: SharingContext, now: number) => {
-  for (const [shareId, entry] of ctx.followed) {
-    if (sweepExpiredFollow(ctx, shareId, entry, now)) continue
-    reconnectFollow(ctx, shareId, entry, now)
-  }
+/** Contacts every disconnected follow whose retry or fetch time has come. */
+export const sweepFollows = async (ctx: SharingContext, now: number) => {
+  await Promise.allSettled(
+    [...ctx.followed].map(async ([shareId, entry]) => {
+      if (!sweepExpiredFollow(ctx, shareId, entry, now))
+        await reconnectFollow(ctx, shareId, entry, now)
+    }),
+  )
 }
 
 const pruneRecordedFollows = (ctx: SharingContext, now: number): boolean => {
@@ -1940,7 +1982,7 @@ export const sweepSharingState = (ctx: SharingContext) => {
   for (const share of ctx.shares.values()) sweepShareSessions(ctx, share, now)
   sweepEndNotifications(ctx)
   const pendingReturnStateChanged = sweepPendingReturns(ctx, now)
-  sweepFollows(ctx, now)
+  void sweepFollows(ctx, now)
   if (ctx.online && ctx.pendingStopNotices.size && Date.now() >= ctx.stopRetryAt) {
     ctx.stopRetryAt =
       Date.now() +

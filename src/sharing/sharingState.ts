@@ -11,7 +11,9 @@ import type { NetworkRestriction } from './sharePolicy.ts'
 import type {
   EndedSourceShare,
   FollowDialFailure,
+  FollowDialOutcome,
   FollowEntry,
+  FollowingMode,
   OldShareSummary,
   PendingViewerApproval,
   ReturnOffer,
@@ -46,6 +48,7 @@ const createRelationStores = () => {
   const comparisonBudgets: ComparisonBudget[] = []
   const comparisonRuns = new Map<string, { cancelled: boolean; close?: () => Promise<void> }>()
   const observers = new Set<(state: SharingRuntimeState) => void>()
+  const followDialObservers = new Set<(outcome: FollowDialOutcome) => void>()
   const received = new Map<string, LocationObservationV1>()
   const followed = new Map<string, FollowEntry>()
   const viewerLabels = new Map<string, string>()
@@ -75,6 +78,7 @@ const createRelationStores = () => {
     comparisonBudgets,
     comparisonRuns,
     observers,
+    followDialObservers,
     received,
     followed,
     viewerLabels,
@@ -114,6 +118,7 @@ const createRuntimeFlags = () => {
   const activeViewingShareId: string | null = null
   const paused = false
   const followersSuspended = false
+  const followingMode: FollowingMode = 'live'
   let privateKey: PrivateKey | undefined
   let preparation: Promise<void> | undefined
   const persistence = Promise.resolve()
@@ -141,6 +146,7 @@ const createRuntimeFlags = () => {
     paused,
     activeViewingShareId: activeViewingShareId as string | null,
     followersSuspended,
+    followingMode: followingMode as FollowingMode,
     privateKey,
     preparation,
     persistence,

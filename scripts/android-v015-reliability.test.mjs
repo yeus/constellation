@@ -221,8 +221,9 @@ test('receiver and sender reconnect independently with a rate limit', () => {
   assert.match(service, /recover-background-viewer/)
   assert.match(runtime, /shouldAttemptReceiverRecovery/)
   assert.match(runtime, /state\.viewer\.recover\(\)/)
-  assert.match(viewer, /setFollowingSuspended\(true\)/)
-  assert.match(viewer, /setFollowingSuspended\(false\)/)
+  assert.match(viewer, /runtime\.recoverFollowing\(\)/)
+  // Suspending and resuming every follow tore down healthy streams on each retry.
+  assert.doesNotMatch(viewer, /setFollowingSuspended/)
 })
 test('receiver restoration records sanitized start outcomes in the native journal', () => {
   for (const outcome of ['attempt', 'finished', 'failed']) {

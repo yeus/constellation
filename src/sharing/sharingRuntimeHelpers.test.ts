@@ -2,6 +2,9 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import {
+  BACKGROUND_FOLLOW_RETRY,
+  followFetchDue,
+  followReachable,
   BACKGROUND_HEARTBEAT_INTERVAL_MS,
   HEARTBEAT_INTERVAL_MS,
   followHeartbeatDelayMs,
@@ -70,15 +73,49 @@ test('session timeout scales with the negotiated heartbeat instead of the 10 s d
   )
 })
 
-test('a follow uses 60 s unless the viewer is actively viewing, whatever the redemption hint', () => {
-  assert.equal(followHeartbeatDelayMs(BACKGROUND_HEARTBEAT_INTERVAL_MS, false), 60_000)
+test('a v4 follow uses 60 s unless the viewer is actively viewing, whatever the redemption hint', () => {
+  assert.equal(followHeartbeatDelayMs(BACKGROUND_HEARTBEAT_INTERVAL_MS, false, true), 60_000)
   // A source that was visible at redemption returns 10 s; a background viewer still slows down.
-  assert.equal(followHeartbeatDelayMs(HEARTBEAT_INTERVAL_MS, false), 60_000)
+  assert.equal(followHeartbeatDelayMs(HEARTBEAT_INTERVAL_MS, false, true), 60_000)
   assert.equal(
-    followHeartbeatDelayMs(BACKGROUND_HEARTBEAT_INTERVAL_MS, true),
+    followHeartbeatDelayMs(BACKGROUND_HEARTBEAT_INTERVAL_MS, true, true),
     HEARTBEAT_INTERVAL_MS,
   )
-  assert.equal(followHeartbeatDelayMs(HEARTBEAT_INTERVAL_MS, true), HEARTBEAT_INTERVAL_MS)
+  assert.equal(followHeartbeatDelayMs(HEARTBEAT_INTERVAL_MS, true, true), HEARTBEAT_INTERVAL_MS)
+})
+
+test('a follow never outlasts the 35 s timeout of a source released before protocol 4', () => {
+  // v0.1.5 and v0.1.6-alpha.3 advertise 10 s and drop a viewer after 35 s of silence.
+  const delay = followHeartbeatDelayMs(HEARTBEAT_INTERVAL_MS, false, false)
+  assert.equal(delay, HEARTBEAT_INTERVAL_MS)
+  assert.ok(delay < heartbeatTimeoutMs(HEARTBEAT_INTERVAL_MS))
+  // A hidden v0.1.6-alpha.4 source advertises that it accepts 60 s itself.
+  assert.equal(followHeartbeatDelayMs(BACKGROUND_HEARTBEAT_INTERVAL_MS, false, false), 60_000)
+})
+
+test('a background fetch runs every second five-minute tick and failures back off', () => {
+  const now = 10_000_000
+  const minutes = (count: number) => count * 60_000
+  assert.equal(followFetchDue({ now }), true, 'a follow never fetched is due')
+  assert.equal(followFetchDue({ now, fetchedAt: now - minutes(5) }), false)
+  // The previous fetch finished some seconds after its own tick.
+  assert.equal(followFetchDue({ now, fetchedAt: now - minutes(10) + 25_000 }), true)
+  assert.equal(followFetchDue({ now, retryAt: now + minutes(5) }), false)
+  const delays = [1, 2, 3, 9].map((failures) =>
+    retryBackoffMs({ ...BACKGROUND_FOLLOW_RETRY, failures, random: 0.5 }),
+  )
+  assert.deepEqual(delays, [minutes(5), minutes(10), minutes(15), minutes(15)])
+  // Jitter must never push the first retry past the next native tick.
+  const latest = retryBackoffMs({ ...BACKGROUND_FOLLOW_RETRY, failures: 1, random: 1 })
+  assert.equal(followFetchDue({ now: now + minutes(5), retryAt: now + 20_000 + latest }), true)
+})
+
+test('a finished fetch keeps a follow reachable until two later fetches were missed', () => {
+  const now = 10_000_000
+  assert.equal(followReachable({ connected: true }, now), true)
+  assert.equal(followReachable({ connected: false }, now), false)
+  assert.equal(followReachable({ connected: false, fetchedAt: now - 20 * 60_000 }, now), true)
+  assert.equal(followReachable({ connected: false, fetchedAt: now - 26 * 60_000 }, now), false)
 })
 
 test('the source tolerance follows the latest authenticated viewing signal', () => {
@@ -104,8 +141,22 @@ test('only a v3 follow that is already actively viewing declares the initial hea
   assert.equal(shouldSendInitialViewingHeartbeat(true, null, 'share-a'), false)
 })
 
-test('a background subscribe refreshes only for an actively viewing viewer', () => {
-  const background = { visible: false, paused: false, now: heartbeatNow }
+test('a background subscribe refreshes an outdated location but reuses a recent one', () => {
+  const now = 10_000_000
+  const background = { visible: false, paused: false, now }
+  assert.equal(subscribeShouldRefresh(background), true, 'no location was captured yet')
+  assert.equal(subscribeShouldRefresh({ ...background, latestCapturedAt: now - 60_000 }), false)
+  assert.equal(subscribeShouldRefresh({ ...background, latestCapturedAt: now - 300_000 }), true)
+  assert.equal(subscribeShouldRefresh({ ...background, paused: true }), false)
+})
+
+test('a recent background location refreshes only for an actively viewing viewer', () => {
+  const background = {
+    visible: false,
+    paused: false,
+    now: heartbeatNow,
+    latestCapturedAt: heartbeatNow,
+  }
   assert.equal(subscribeShouldRefresh({ ...background, visible: true }), true)
   assert.equal(subscribeShouldRefresh(background), false)
   assert.equal(
@@ -118,7 +169,7 @@ test('a background subscribe refreshes only for an actively viewing viewer', () 
 
 test('the initial viewing heartbeat qualifies the first subscription for a fresh fix', () => {
   const now = 100_000
-  const background = { visible: false, paused: false, now }
+  const background = { visible: false, paused: false, now, latestCapturedAt: now }
   assert.equal(subscribeShouldRefresh({ ...background, viewingRequestedAt: now - 1_000 }), true)
   assert.equal(subscribeShouldRefresh({ ...background, viewingRequestedAt: now - 25_000 }), false)
   assert.equal(subscribeShouldRefresh({ ...background, viewingRequestedAt: now + 1_000 }), false)

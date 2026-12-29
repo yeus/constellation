@@ -5,6 +5,7 @@ const statusName: Record<FollowStatus, string> = {
   delayed: 'Delayed',
   stale: 'Stale',
   unavailable: 'Not connected',
+  paused: 'Paused by sender',
   expired: 'Expired',
   revoked: 'Revoked',
   'approval-pending': 'Waiting for sender approval',

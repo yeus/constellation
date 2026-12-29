@@ -55,6 +55,7 @@ export type FollowStatus =
   | 'expired'
   | 'revoked'
   | 'unavailable'
+  | 'paused'
   | 'approval-pending'
   | 'denied'
 
@@ -159,6 +160,10 @@ export const FOLLOW_DIAL_FAILURE_REASONS = [
 ] as const
 export type FollowDialFailure = (typeof FOLLOW_DIAL_FAILURE_REASONS)[number]
 
+/** Live keeps a stream open; fetch takes one location per interval and disconnects. */
+export type FollowingMode = 'live' | 'fetch'
+export type FollowDialOutcome = 'started' | 'succeeded' | 'failed'
+
 export interface SessionEvent {
   readonly sequence: number
   readonly at: number
@@ -194,6 +199,8 @@ export interface SourceSession {
   lastSubmittedAt?: number
   pendingSince?: number
   receiptCapable: boolean
+  /** Only protocol 4 responses may carry the paused flag. */
+  readonly reportsPause: boolean
   delivery: DeliveryReceiptState
   fingerprint?: string
 }
@@ -240,6 +247,10 @@ export interface FollowEntry {
   usesPrivateName?: boolean
   color: string
   connected: boolean
+  /** End of the last completed background fetch; never persisted. */
+  fetchedAt?: number
+  /** Last pause state reported by the source; kept until the next contact. */
+  paused?: boolean
   terminal?: 'expired' | 'revoked' | 'unavailable'
   approvalPending?: boolean
   approvalDenied?: boolean
@@ -320,7 +331,12 @@ export interface SharingRuntime {
   markReturnPromptSeen: (shareId: string) => Promise<void>
   initialize: () => Promise<void>
   setFollowingSuspended: (suspended: boolean) => Promise<void>
-  recoverBackgroundSources: () => Promise<void>
+  setFollowingMode: (mode: FollowingMode) => void
+  /** New connectivity evidence: forget earlier failures and contact due follows. */
+  recoverFollowing: () => Promise<void>
+  subscribeFollowDials: (observer: (outcome: FollowDialOutcome) => void) => () => void
+  /** Restarts only links whose relay no longer answers, unless `force` is set. */
+  recoverBackgroundSources: (options?: { readonly force?: boolean }) => Promise<void>
   setMapCamera: (camera: MapCamera) => void
   subscribe: (observer: (state: SharingRuntimeState) => void) => () => void
   createShare: (

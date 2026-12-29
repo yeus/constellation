@@ -116,6 +116,33 @@ export const requireReachablePeer = async <Node extends Pick<BrowserLibp2pNode, 
   throw new UnreachablePeerError()
 }
 
+/**
+ * A socket can look open after Doze or a network change although the relay dropped it.
+ * One ping is far cheaper than a new node, handshake and reservation for every link.
+ */
+export const relayStillReachable = async (
+  node: Pick<BrowserLibp2pNode, 'getMultiaddrs' | 'getConnections' | 'services'>,
+  timeoutMs = 5_000,
+): Promise<boolean> => {
+  const relays = new Set(
+    node
+      .getMultiaddrs()
+      .map((address) => /\/p2p\/([^/]+)\/p2p-circuit/.exec(address.toString())?.[1]),
+  )
+  const connection = node
+    .getConnections()
+    .find(({ status, remotePeer }) => status === 'open' && relays.has(remotePeer.toString()))
+  if (!connection) return false
+  try {
+    await node.services.ping.ping(connection.remotePeer, {
+      signal: AbortSignal.timeout(timeoutMs),
+    })
+    return true
+  } catch {
+    return false
+  }
+}
+
 const RELAY_CONNECT_TIMEOUT_MS = 10_000
 
 /**

@@ -25,3 +25,10 @@ test('active updates show the captured location age', () => {
     'Live · Last location from less than a minute ago',
   )
 })
+
+test('a paused sender is named as the reason instead of a connection problem', () => {
+  assert.equal(
+    followActivitySummary('paused', now - 60_000, now),
+    'Paused by sender · Last location from 1 min ago',
+  )
+})

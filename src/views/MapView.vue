@@ -1167,6 +1167,8 @@ const receiverEffects = {
     if (confirmed.owner !== 'service' || confirmed.generation !== generation) {
       throw new Error('Background following ownership was not confirmed.')
     }
+    // A service started while the app is open must stream live instead of fetching.
+    if (document.visibilityState === 'visible') await backgroundSharing?.setVisible(true)
   },
   stopService: async (generation: number) => {
     if (!backgroundReceiver) throw new Error('Native background following is unavailable.')

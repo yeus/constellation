@@ -68,6 +68,23 @@ test('revocation during viewer admission preserves ended history', async ({ page
   expect(result).toEqual({ following: ['revoked'], history: ['revoked'] })
 })
 
+test('a background fetch gets one fresh location, disconnects, and reports a paused sender', async ({
+  page,
+}) => {
+  test.setTimeout(120_000)
+  await page.goto('/')
+  const result = await page.evaluate(async () => {
+    const { probeBackgroundFetch } = await import('../tests/fixtures/background-fetch-probe.ts')
+    return probeBackgroundFetch()
+  })
+  expect(result).toEqual({
+    fetch: { connected: false, reachable: true, fresh: true, refreshes: 1 },
+    idleAfterFetch: true,
+    liveStream: true,
+    paused: { status: 'paused', withoutWaiting: true },
+  })
+})
+
 test('private peers do not announce themselves through public discovery', async ({ page }) => {
   await page.goto('/')
   const announcements = await page.evaluate(async () => {

@@ -102,54 +102,41 @@ test('receiver reconnection is only confirmed once every saved follow is actuall
   assert.equal(receiverRecoveryOutcome([]), 'pending')
 })
 
-test('background receiver reconnects on handoff or disconnection but rate-limits retries', () => {
-  const state = {
-    online: true,
-    savedFollows: 2,
-    disconnected: true,
-    now: 300_000,
-    lastRecoveryAt: null,
-    force: false,
-  }
+test('a network handoff or Doze exit refetches saved follows at most every two minutes', () => {
+  const state = { online: true, savedFollows: 2, now: 300_000, lastRecoveryAt: null }
   assert.equal(shouldAttemptReceiverRecovery(state), true)
   assert.equal(shouldAttemptReceiverRecovery({ ...state, online: false }), false)
   assert.equal(shouldAttemptReceiverRecovery({ ...state, savedFollows: 0 }), false)
-  assert.equal(shouldAttemptReceiverRecovery({ ...state, disconnected: false }), false)
-  assert.equal(shouldAttemptReceiverRecovery({ ...state, disconnected: false, force: true }), true)
   assert.equal(shouldAttemptReceiverRecovery({ ...state, lastRecoveryAt: 240_000 }), false)
   assert.equal(shouldAttemptReceiverRecovery({ ...state, lastRecoveryAt: 100_000 }), true)
 })
 
-test('a background tick asks for exactly the recoveries the native heartbeat enables', () => {
+test('a background tick recovers only a stalled or failed source and never redials follows', () => {
   const stalled = {
     publication: 'background' as const,
     viewers: [
-      {
-        deliveryVerification: 'supported' as const,
-        pendingObservations: 1,
-        pendingSince: 1_000,
-      },
+      { deliveryVerification: 'supported' as const, pendingObservations: 1, pendingSince: 0 },
     ],
   }
-  const healthy = { publication: 'background' as const, viewers: [] }
-  const disconnected = [{ connected: false }]
-  const tick = {
-    online: true,
-    shares: [healthy],
-    peerStatus: 'online' as const,
-    following: [{ connected: true }],
-    now: 100_000,
+  const idle = { online: true, paused: false, shares: [], peerStatus: undefined, now: 100_000 }
+  const recovery = [{ type: 'recover-background-sources', online: true, stalled: true }]
+  // The sweep on the same tick already fetches due follows; a command would dial twice.
+  assert.deepEqual(backgroundTickCommands(idle), [])
+  assert.deepEqual(backgroundTickCommands({ ...idle, shares: [stalled] }), recovery)
+  assert.deepEqual(backgroundTickCommands({ ...idle, shares: [stalled], online: false }), [])
+  assert.deepEqual(backgroundTickCommands({ ...idle, shares: [stalled], online: undefined }), [])
+  const failed = {
+    ...idle,
+    shares: [{ publication: 'background' as const }],
+    peerStatus: 'error' as const,
   }
-  assert.deepEqual(backgroundTickCommands(tick), [])
-  assert.deepEqual(backgroundTickCommands({ ...tick, online: false }), [])
-  assert.deepEqual(backgroundTickCommands({ ...tick, online: undefined }), [])
-  assert.deepEqual(backgroundTickCommands({ ...tick, shares: [stalled] }), [
-    { type: 'recover-background-sources', online: true, stalled: true },
-  ])
-  assert.deepEqual(backgroundTickCommands({ ...tick, peerStatus: 'error' }), [
-    { type: 'recover-background-sources', online: true, stalled: true },
-  ])
-  assert.deepEqual(backgroundTickCommands({ ...tick, following: disconnected }), [
-    { type: 'recover-background-viewer', online: true, force: false },
-  ])
+  assert.deepEqual(backgroundTickCommands(failed), recovery)
+  assert.deepEqual(backgroundTickCommands({ ...failed, paused: true }), [])
+})
+
+test('paused sharing never restarts its relay connections', () => {
+  const ready = { online: true, backgroundSources: 1, now: 90_000, lastRecoveryAt: null }
+  assert.equal(shouldAttemptTransportRecovery({ ...ready, paused: true }), false)
+  assert.equal(shouldAttemptTransportRecovery({ ...ready, paused: true, stalled: true }), false)
+  assert.equal(shouldAttemptTransportRecovery({ ...ready, paused: false }), true)
 })

@@ -182,6 +182,8 @@ interface BackgroundEntryState extends StoreState {
   viewerGeneration?: number
   latestViewer?: BackgroundViewerSnapshot
   activeViewingShareId: string | null
+  /** The app is open; saved follows stream live instead of fetching. */
+  visible: boolean
   latestState?: SharingRuntimeState
   previousShareCount: number
   lastRecoveryAt: number | null
@@ -267,6 +269,7 @@ const createBackgroundEntryState = (): BackgroundEntryState => {
     runtime,
     previousShareCount: 0,
     activeViewingShareId: null,
+    visible: false,
     lastRecoveryAt: null,
     lastReceiverRecoveryAt: null,
     networkOnline: undefined,
@@ -378,12 +381,18 @@ const runCompletion = async (
   }
 }
 
+const setViewerVisible = (state: BackgroundEntryState, visible: boolean): void => {
+  state.visible = visible
+  state.viewer?.setVisible(visible)
+}
+
 const createShareCommand = async (
   state: BackgroundEntryState,
   command: Extract<BackgroundCommand, { type: 'create-share' }>,
 ): Promise<void> => {
   try {
     state.runtime.setVisible(command.request.visible, command.request.visible)
+    setViewerVisible(state, command.request.visible)
     await state.runtime.createShare(
       draftFor(command.request),
       command.request.expiresAt,
@@ -445,15 +454,20 @@ const runShareCommand = async (
       return stopAllCommand(state)
     case 'stop-foreground-only':
       state.runtime.setVisible(false, false)
+      setViewerVisible(state, false)
       return pauseForegroundOnly(state)
     case 'set-visible':
       state.runtime.setVisible(command.visible, command.visible)
+      setViewerVisible(state, command.visible)
       if (!command.visible) await pauseForegroundOnly(state)
       return
     case 'set-paused':
-      return runCompletion(command.requestId, 'Could not save the sharing pause. Try again.', () =>
+      await runCompletion(command.requestId, 'Could not save the sharing pause. Try again.', () =>
         state.runtime.setPaused(command.paused),
       )
+      // Recovery was skipped while paused, so a relay connection may have been lost.
+      if (!command.paused && state.networkOnline) await state.runtime.recoverBackgroundSources()
+      return
     case 'network-state':
       state.networkOnline = command.online === true
       state.runtime.setNetworkState(command.state === 'unmetered' ? undefined : command.state)
@@ -465,6 +479,7 @@ const runShareCommand = async (
       if (
         !shouldAttemptTransportRecovery({
           online: command.online,
+          paused: state.latestState?.paused,
           backgroundSources:
             state.latestState?.shares.filter((share) => share.publication === 'background')
               .length ?? 0,
@@ -476,7 +491,7 @@ const runShareCommand = async (
       )
         return
       state.lastRecoveryAt = now
-      await state.runtime.recoverBackgroundSources()
+      await state.runtime.recoverBackgroundSources({ force: command.stalled === true })
       return
     }
   }
@@ -656,10 +671,22 @@ const runReceiverCommand = async (
           state.latestViewer = status
           state.postReceiverStatus({ type: 'receiver-status', status })
         },
+        visible: state.visible,
+        onDial: (outcome) =>
+          post(
+            outcome === 'started'
+              ? { type: 'diagnostic', event: 'follow.reconnect.attempt', state: 'retry' }
+              : {
+                  type: 'diagnostic',
+                  event: 'follow.reconnect.finished',
+                  state: outcome === 'succeeded' ? 'connected' : 'pending',
+                },
+          ),
       })
       try {
         await viewer.start()
         state.viewer = viewer
+        viewer.setVisible(state.visible)
         viewer.runtime.setActiveViewing(state.activeViewingShareId)
         if (state.networkOnline !== undefined) viewer.runtime.setOnline(state.networkOnline)
         state.viewerGeneration = command.generation
@@ -676,38 +703,26 @@ const runReceiverCommand = async (
     },
   )
 
-const recoverBackgroundViewer = async (
+const recoverBackgroundViewer = (
   state: BackgroundEntryState,
   command: Extract<BackgroundCommand, { type: 'recover-background-viewer' }>,
-): Promise<void> => {
-  const follows = state.latestViewer?.following ?? []
+): void => {
   const now = Date.now()
   if (
     !state.viewer ||
     !shouldAttemptReceiverRecovery({
       online: command.online,
-      savedFollows: follows.length,
-      disconnected: follows.some((entry) => !entry.connected),
-      force: command.force === true,
+      savedFollows: state.latestViewer?.following.length ?? 0,
       now,
       lastRecoveryAt: state.lastReceiverRecoveryAt,
     })
   )
     return
   state.lastReceiverRecoveryAt = now
-  post({ type: 'diagnostic', event: 'follow.reconnect.attempt', state: 'retry' })
-  try {
-    await state.viewer.recover()
-    // Completing the command does not imply an authenticated stream is established.
-    post({
-      type: 'diagnostic',
-      event: 'follow.reconnect.finished',
-      state: receiverRecoveryOutcome(state.latestViewer?.following ?? []),
-    })
-  } catch {
+  // Not awaited: a fetch can take half a minute and must not hold up opening the app.
+  void state.viewer.recover().catch(() => {
     post({ type: 'diagnostic', event: 'follow.reconnect.failed', state: 'error' })
-    throw new Error('Could not reconnect saved background peers.')
-  }
+  })
 }
 
 const runCommand = async (
@@ -752,8 +767,8 @@ const enqueueCommand = (state: BackgroundEntryState, encoded: string): void => {
 }
 
 /**
- * The native journal heartbeat is the only periodic background wake-up. Recovery
- * decisions for stalled sources and disconnected saved follows run together here.
+ * The native journal heartbeat is the only periodic background wake-up. The viewer
+ * sweep fetches due follows once; the commands below only repair stalled sources.
  */
 const runBackgroundTick = (state: BackgroundEntryState): void => {
   // One sweep per native tick replaces the runtime's own 10 s timer in the background.
@@ -762,8 +777,8 @@ const runBackgroundTick = (state: BackgroundEntryState): void => {
   for (const command of backgroundTickCommands({
     online: state.networkOnline,
     shares: state.latestState?.shares ?? [],
+    paused: state.latestState?.paused ?? false,
     peerStatus: state.latestState?.peerStatus,
-    following: state.latestViewer?.following ?? [],
     now: Date.now(),
   }))
     enqueueCommand(state, JSON.stringify(command))

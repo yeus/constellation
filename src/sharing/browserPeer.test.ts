@@ -16,6 +16,7 @@ import {
   UnreachablePeerError,
   requireReachablePeer,
   privateBrowserPeerOptions,
+  relayStillReachable,
 } from './browserPeer.ts'
 
 test('offline invitations predict circuit addresses without a live reservation', () => {
@@ -368,4 +369,35 @@ test('private peers stay off public discovery and stop waking the radio for live
   // yamux keepalive would only wake the radio between meaningful messages.
   assert.deepEqual(options.connectionMonitor, { pingInterval: 300_000 })
   assert.equal(options.muxerKeepAliveIntervalMs, 0)
+})
+
+test('a source keeps its relay connection only while the reserved relay answers', async () => {
+  const probe = (options: { reserved?: boolean; status?: string; answers?: boolean }) =>
+    relayStillReachable(
+      {
+        getMultiaddrs: () =>
+          options.reserved === false
+            ? []
+            : [{ toString: () => '/ip4/127.0.0.1/tcp/1/ws/p2p/relay-a/p2p-circuit/p2p/source-a' }],
+        getConnections: () => [
+          { status: options.status ?? 'open', remotePeer: { toString: () => 'relay-a' } },
+        ],
+        services: {
+          ping: {
+            ping: (_peer: unknown, { signal }: { signal: AbortSignal }) =>
+              options.answers === false
+                ? new Promise((_resolve, reject) => {
+                    signal.addEventListener('abort', () => reject(new Error('timed out')))
+                    setTimeout(() => undefined, 100)
+                  })
+                : Promise.resolve(4),
+          },
+        },
+      } as unknown as BrowserLibp2pNode,
+      20,
+    )
+  assert.equal(await probe({}), true)
+  assert.equal(await probe({ reserved: false }), false)
+  assert.equal(await probe({ status: 'closed' }), false)
+  assert.equal(await probe({ answers: false }), false)
 })

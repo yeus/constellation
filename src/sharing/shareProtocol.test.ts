@@ -4,8 +4,11 @@ import test from 'node:test'
 import {
   constellationProtocolV2,
   constellationProtocolV3,
+  constellationProtocolV4,
   SHARE_STREAM_PROTOCOL,
   SHARE_STREAM_PROTOCOL_V3,
+  SHARE_STREAM_PROTOCOL_V4,
+  SHARE_STREAM_PROTOCOLS,
 } from './shareProtocol.ts'
 
 test('combines share authorization and Taskyon sensor operations on one versioned stream', () => {
@@ -191,5 +194,40 @@ test('v3 delivery receipt travels through the typed heartbeat RPC', async () => 
     assert.deepEqual(accepted, [{ receipt, viewing: true }])
   } finally {
     stop()
+  }
+})
+
+test('v4 only adds a paused flag without a reason and stays negotiable with older peers', () => {
+  assert.equal(SHARE_STREAM_PROTOCOL_V4, '/constellation/location-share/4.0.0')
+  assert.deepEqual(SHARE_STREAM_PROTOCOLS, [
+    SHARE_STREAM_PROTOCOL_V4,
+    SHARE_STREAM_PROTOCOL_V3,
+    SHARE_STREAM_PROTOCOL,
+  ])
+  const parse = (
+    protocol: typeof constellationProtocolV3 | typeof constellationProtocolV4,
+    command: string,
+    result: object,
+  ) =>
+    protocol.message.safeParse({
+      type: `share.${command}Response`,
+      requestId: 'synthetic-request',
+      result,
+    }).success
+  const responses = {
+    heartbeat: { receivedAt: 1 },
+    redeem: {
+      sessionId: 'synthetic-session-id',
+      expiresAt: null,
+      precision: 'exact',
+      heartbeatIntervalMs: 60_000,
+    },
+  }
+  for (const [command, result] of Object.entries(responses)) {
+    assert.equal(parse(constellationProtocolV4, command, result), true)
+    assert.equal(parse(constellationProtocolV3, command, result), true)
+    assert.equal(parse(constellationProtocolV4, command, { ...result, paused: true }), true)
+    assert.equal(parse(constellationProtocolV3, command, { ...result, paused: true }), false)
+    assert.equal(parse(constellationProtocolV4, command, { ...result, paused: 'metered' }), false)
   }
 })

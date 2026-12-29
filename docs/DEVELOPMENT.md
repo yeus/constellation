@@ -549,12 +549,12 @@ sheet, Android notification, and diagnostics.
 
 Active links can also be paused from the Android notification or from the
 Pause sharing button in the peer list. A user pause stops new fixes for every
-link without revoking the grant, closing viewers or changing expiry. No pause
-message is sent, so viewers keep their last observation and see it age as
-though the source lost its connection. The pause is stored in protected state
-and clears when the last active link ends. The active-sharing notification has
-a single Pause sharing or Resume sharing action and no destructive action;
-tapping it opens the app. Ending links requires Revoke link or the confirmed
+link without revoking the grant, closing viewers or changing expiry. Viewers on
+protocol 4 keep their last observation and see "Paused by sender", never the
+reason; older viewers see it age as though the source lost its connection. The
+pause is stored in protected state and clears when the last active link ends. The
+active-sharing notification has a single Pause sharing or Resume sharing action
+and no destructive action; tapping it opens the app. Ending links requires Revoke link or the confirmed
 Revoke all action in the peer list. The managed `--notification-pause-smoke`
 fixture pauses and resumes the same link while the service stays alive.
 

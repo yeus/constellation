@@ -22,6 +22,7 @@ const ViewerStatus = z.object({
           'expired',
           'revoked',
           'unavailable',
+          'paused',
           'approval-pending',
           'denied',
         ]),

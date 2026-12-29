@@ -26,6 +26,7 @@ export const followStatusLabel = (status: FollowStatus): string =>
     expired: 'Expired',
     revoked: 'Revoked',
     unavailable: 'Not connected',
+    paused: 'Paused by sender',
     'approval-pending': 'Waiting for sender approval',
     denied: 'Access not approved',
   })[status]

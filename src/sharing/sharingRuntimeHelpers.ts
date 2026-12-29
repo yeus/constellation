@@ -60,16 +60,47 @@ export const sourceHeartbeatIntervalMs = (options: {
 
 /**
  * A viewer heartbeats fast enough to renew its lease while it is actively viewing. Every
- * other follow — hidden, or visible but not focused on this link — uses the slow cadence,
- * so the rate follows the viewer's own activity instead of a stale redemption hint.
+ * other follow uses the slow cadence when the source promised to accept it (protocol 4).
+ * Older sources may drop a viewer after 35 s, so their advertised interval is binding.
  */
 export const followHeartbeatDelayMs = (
   heartbeatIntervalMs: number,
   activelyViewing: boolean,
-): number =>
-  activelyViewing
-    ? Math.min(heartbeatIntervalMs, HEARTBEAT_INTERVAL_MS)
-    : Math.max(heartbeatIntervalMs, BACKGROUND_HEARTBEAT_INTERVAL_MS)
+  acceptsSlowHeartbeat: boolean,
+): number => {
+  if (activelyViewing) return Math.min(heartbeatIntervalMs, HEARTBEAT_INTERVAL_MS)
+  return acceptsSlowHeartbeat ? BACKGROUND_HEARTBEAT_INTERVAL_MS : heartbeatIntervalMs
+}
+
+/** Hidden viewers fetch at the default location cadence, on every second native tick. */
+export const BACKGROUND_FETCH_INTERVAL_MS = 600_000
+/** Retries grow from one five-minute tick to three while a sender stays unreachable. */
+export const BACKGROUND_FOLLOW_RETRY = { baseMs: 300_000, maxMs: 900_000 }
+/** A tick this close to the due time counts as due; otherwise the wait doubles. */
+const FETCH_TICK_SLACK_MS = 120_000
+/** A source refreshes a location older than this; a fetching viewer waits for the result. */
+export const FETCH_MAX_LOCATION_AGE_MS = 300_000
+/** Slightly longer than the native 20 s one-shot location timeout. */
+export const FETCH_WAIT_MS = 25_000
+
+export const followFetchDue = (options: {
+  readonly now: number
+  readonly fetchedAt?: number
+  readonly retryAt?: number
+}): boolean =>
+  options.now + FETCH_TICK_SLACK_MS >=
+  Math.max(
+    options.retryAt ?? 0,
+    options.fetchedAt === undefined ? 0 : options.fetchedAt + BACKGROUND_FETCH_INTERVAL_MS,
+  )
+
+/** A follow between two background fetches is healthy although it holds no stream. */
+export const followReachable = (
+  follow: { readonly connected: boolean; readonly fetchedAt?: number },
+  now: number,
+): boolean =>
+  follow.connected ||
+  (follow.fetchedAt !== undefined && now - follow.fetchedAt < BACKGROUND_FETCH_INTERVAL_MS * 2.5)
 
 /**
  * The source tolerates the slow cadence for a session unless its latest authenticated
@@ -87,8 +118,9 @@ export const shouldSendInitialViewingHeartbeat = (
 ): boolean => isV3 && activeViewingShareId === shareId
 
 /**
- * Subscribing sends the last known observation either way; only a visible source or
- * an actively viewing viewer asks the platform for a fresh fix on top of it.
+ * Subscribing sends the last known observation either way. A visible source or an actively
+ * viewing viewer also asks for a fresh fix; a background fetch does so only when the last
+ * observation is outdated, because a hidden source does not sample between fetches.
  */
 export const subscribeShouldRefresh = (options: {
   readonly visible: boolean
@@ -96,10 +128,13 @@ export const subscribeShouldRefresh = (options: {
   readonly activeViewingUntil?: number
   /** Set by the initial viewing heartbeat that precedes the first subscription. */
   readonly viewingRequestedAt?: number
+  readonly latestCapturedAt?: number
   readonly now: number
 }): boolean =>
   !options.paused &&
   (options.visible ||
+    options.latestCapturedAt === undefined ||
+    options.now - options.latestCapturedAt >= FETCH_MAX_LOCATION_AGE_MS ||
     (options.activeViewingUntil ?? 0) > options.now ||
     (options.viewingRequestedAt !== undefined &&
       options.viewingRequestedAt <= options.now &&

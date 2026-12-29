@@ -5,7 +5,8 @@ import { isDefaultMapCamera, MapCameraSchema } from '../map/mapCamera.ts'
 
 import { SHARE_STREAM_PROTOCOLS } from './shareProtocol.ts'
 import { classifyTransport } from './transport.ts'
-import { reconnectSavedFollow, restoreFollows } from './sharingHelpers.ts'
+import { reconnectSavedFollow, restoreFollows, sweepFollows } from './sharingHelpers.ts'
+import { relayStillReachable } from './browserPeer.ts'
 
 import type { SharingContext } from './sharingContext.ts'
 
@@ -18,6 +19,9 @@ export const createLifecycleApi = (
   | 'networkDiagnostics'
   | 'initialize'
   | 'setFollowingSuspended'
+  | 'setFollowingMode'
+  | 'recoverFollowing'
+  | 'subscribeFollowDials'
   | 'recoverBackgroundSources'
   | 'subscribe'
   | 'setVisible'
@@ -40,6 +44,12 @@ export const createLifecycleApi = (
   initialize: createInitialize(ctx),
   recoverBackgroundSources: createRecoverBackgroundSources(ctx),
   setFollowingSuspended: createSetFollowingSuspended(ctx),
+  setFollowingMode: createSetFollowingMode(ctx),
+  recoverFollowing: createRecoverFollowing(ctx),
+  subscribeFollowDials: (observer) => {
+    ctx.followDialObservers.add(observer)
+    return () => ctx.followDialObservers.delete(observer)
+  },
   subscribe: createSubscribe(ctx),
   setVisible: createSetVisible(ctx),
   setActiveViewing: (shareId) => {
@@ -137,6 +147,36 @@ const createSetFollowingSuspended =
     ctx.publish()
   }
 
+const closeFollowStreams = (ctx: SharingContext) =>
+  Promise.allSettled([...ctx.viewerClosers.values()].map((close) => close(false)))
+
+const createSetFollowingMode =
+  (ctx: SharingContext): SharingRuntime['setFollowingMode'] =>
+  (mode) => {
+    if (mode === ctx.followingMode) return
+    ctx.followingMode = mode
+    // A backoff earned in one mode says nothing about the other mode's cadence.
+    ctx.followRetries.clear()
+    if (mode === 'live') {
+      void sweepFollows(ctx, Date.now())
+      return
+    }
+    const now = Date.now()
+    for (const entry of ctx.followed.values()) if (entry.connected) entry.fetchedAt = now
+    void closeFollowStreams(ctx)
+  }
+
+const createRecoverFollowing =
+  (ctx: SharingContext): SharingRuntime['recoverFollowing'] =>
+  async () => {
+    await ctx.prepareState()
+    ctx.followRetries.clear()
+    // After a handoff an open-looking live stream may no longer carry data.
+    if (ctx.followingMode === 'live') await closeFollowStreams(ctx)
+    await sweepFollows(ctx, Date.now())
+    ctx.publish()
+  }
+
 const createInitialize =
   (ctx: SharingContext): SharingRuntime['initialize'] =>
   async () => {
@@ -161,24 +201,14 @@ const createInitialize =
         ctx.locationSource.start()
       }
     }
-    const pending = [...ctx.followed.entries()].filter(
-      ([, entry]) =>
-        ctx.returnShareReceiver === 'local' &&
-        !ctx.followersSuspended &&
-        !entry.connected &&
-        !entry.terminal &&
-        !entry.approvalDenied,
-    )
-    void Promise.allSettled(
-      pending.map(([shareId, entry]) => reconnectSavedFollow(ctx, shareId, entry)),
-    )
+    void sweepFollows(ctx, Date.now())
   }
 
 const createRecoverBackgroundSources = (
   ctx: SharingContext,
 ): SharingRuntime['recoverBackgroundSources'] => {
   let pending: Promise<void> | undefined
-  return () => {
+  return (options) => {
     if (pending) return pending
     pending = (async () => {
       await ctx.prepareState()
@@ -192,6 +222,8 @@ const createRecoverBackgroundSources = (
         sources.map(async (share) => {
           const shareId = share.capability.shareId
           if (ctx.runtimeClosed || ctx.shares.get(shareId) !== share) return
+          const node = ctx.sourceNodes.get(shareId)
+          if (!options?.force && node && (await relayStillReachable(node))) return
           await ctx.stopSourcePeer(shareId)
           if (ctx.runtimeClosed || ctx.shares.get(shareId) !== share) return
           await ctx.startSourcePeer(share)

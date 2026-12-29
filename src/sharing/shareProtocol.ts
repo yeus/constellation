@@ -8,7 +8,38 @@ import { z } from 'zod'
 
 export const SHARE_STREAM_PROTOCOL = '/constellation/location-share/2.0.0' as const
 export const SHARE_STREAM_PROTOCOL_V3 = '/constellation/location-share/3.0.0' as const
-export const SHARE_STREAM_PROTOCOLS = [SHARE_STREAM_PROTOCOL_V3, SHARE_STREAM_PROTOCOL] as const
+export const SHARE_STREAM_PROTOCOL_V4 = '/constellation/location-share/4.0.0' as const
+export const SHARE_STREAM_PROTOCOLS = [
+  SHARE_STREAM_PROTOCOL_V4,
+  SHARE_STREAM_PROTOCOL_V3,
+  SHARE_STREAM_PROTOCOL,
+] as const
+
+const admittedSession = z
+  .object({
+    sessionId: z.string().min(16).max(64),
+    expiresAt: z.number().int().positive().nullable(),
+    precision: z.enum(['exact', 'approximate']),
+    sourceName: z.string().max(32).optional(),
+    heartbeatIntervalMs: z.number().int().min(5_000).max(60_000),
+  })
+  .strict()
+const redemptionRefusals = [
+  z
+    .object({
+      ended: z.literal(true),
+      reason: z.enum(['revoked', 'expired']),
+      endedAt: z.number().int().positive(),
+    })
+    .strict(),
+  z
+    .object({
+      approvalPending: z.literal(true),
+      retryAfterMs: z.number().int().min(5_000).max(60_000),
+    })
+    .strict(),
+  z.object({ accessDenied: z.literal(true) }).strict(),
+] as const
 
 const shareDefinition = {
   service: 'share',
@@ -24,31 +55,7 @@ const shareDefinition = {
           label: z.string().trim().min(1).max(32).optional(),
         })
         .strict(),
-      response: z.union([
-        z
-          .object({
-            sessionId: z.string().min(16).max(64),
-            expiresAt: z.number().int().positive().nullable(),
-            precision: z.enum(['exact', 'approximate']),
-            sourceName: z.string().max(32).optional(),
-            heartbeatIntervalMs: z.number().int().min(5_000).max(60_000),
-          })
-          .strict(),
-        z
-          .object({
-            ended: z.literal(true),
-            reason: z.enum(['revoked', 'expired']),
-            endedAt: z.number().int().positive(),
-          })
-          .strict(),
-        z
-          .object({
-            approvalPending: z.literal(true),
-            retryAfterMs: z.number().int().min(5_000).max(60_000),
-          })
-          .strict(),
-        z.object({ accessDenied: z.literal(true) }).strict(),
-      ]),
+      response: z.union([admittedSession, ...redemptionRefusals]),
       defaultTimeoutMs: 10_000,
     },
     heartbeat: {
@@ -105,7 +112,7 @@ const shareDefinition = {
 } as const
 
 export const shareProtocolV2 = defineFrpServiceProtocol(shareDefinition)
-export const shareProtocolV3 = defineFrpServiceProtocol({
+const shareDefinitionV3 = {
   ...shareDefinition,
   version: '3',
   commands: {
@@ -129,6 +136,36 @@ export const shareProtocolV3 = defineFrpServiceProtocol({
         .strict(),
     },
   },
+} as const
+
+export const shareProtocolV3 = defineFrpServiceProtocol(shareDefinitionV3)
+
+/**
+ * Version 4 tells an authorized viewer that the source is paused, never why. Negotiating it
+ * also promises that the source accepts 60 s heartbeats, which v2 and v3 sources may not.
+ */
+export const shareProtocolV4 = defineFrpServiceProtocol({
+  ...shareDefinitionV3,
+  version: '4',
+  commands: {
+    ...shareDefinitionV3.commands,
+    redeem: {
+      ...shareDefinitionV3.commands.redeem,
+      response: z.union([
+        admittedSession.extend({ paused: z.boolean().optional() }).strict(),
+        ...redemptionRefusals,
+      ]),
+    },
+    heartbeat: {
+      ...shareDefinitionV3.commands.heartbeat,
+      response: z
+        .object({
+          receivedAt: z.number().int().nonnegative(),
+          paused: z.boolean().optional(),
+        })
+        .strict(),
+    },
+  },
 })
 
 export const constellationProtocolV2 = mergeFrpProtocols({
@@ -144,6 +181,16 @@ export const constellationProtocolV3 = mergeFrpProtocols({
   base: sensorProtocolV1,
   extension: shareProtocolV3,
 })
+
+export const constellationProtocolV4 = mergeFrpProtocols({
+  id: 'dev.constellation.location-share',
+  version: '4',
+  base: sensorProtocolV1,
+  extension: shareProtocolV4,
+})
+
+export const parseConstellationMessageV4 = (value: unknown) =>
+  constellationProtocolV4.message.parse(value)
 
 export const parseConstellationMessageV3 = (value: unknown) =>
   constellationProtocolV3.message.parse(value)

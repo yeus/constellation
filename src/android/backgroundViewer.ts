@@ -6,7 +6,12 @@ import {
 } from '../sharing/sharingRuntime.ts'
 import type { PrivateState, PrivateStateStore } from '../sharing/privateStore.ts'
 import { pruneFollowTrace, type FollowTraceEvent } from '../sharing/followTrace.ts'
-import { FOLLOW_DIAL_FAILURE_REASONS, type FollowDialFailure } from '../sharing/sharingContracts.ts'
+import {
+  FOLLOW_DIAL_FAILURE_REASONS,
+  type FollowDialFailure,
+  type FollowDialOutcome,
+} from '../sharing/sharingContracts.ts'
+import { HEARTBEAT_INTERVAL_MS } from '../sharing/sharingRuntimeHelpers.ts'
 
 export interface BackgroundViewerSnapshot {
   readonly generation: number
@@ -80,7 +85,10 @@ export const createBackgroundViewer = (options: {
   readonly generation: number
   readonly store: PrivateStateStore
   readonly onState: (status: BackgroundViewerSnapshot) => void
+  readonly onDial: (outcome: FollowDialOutcome) => void
+  readonly visible: boolean
 }): {
+  setVisible: (visible: boolean) => void
   start: () => Promise<void>
   recover: () => Promise<void>
   stop: () => Promise<void>
@@ -100,6 +108,18 @@ export const createBackgroundViewer = (options: {
   }
   const runtime = createSharingRuntime(location, undefined, restrictedStore, 'local', 'manual')
   runtime.setVisible(false, false)
+  // The relay ends every stream after about two minutes. Only an open app needs a prompt
+  // reconnect, so this timer never runs in the background.
+  let liveSweep: number | undefined
+  const setVisible = (visible: boolean) => {
+    if (liveSweep !== undefined) window.clearInterval(liveSweep)
+    liveSweep = visible
+      ? window.setInterval(() => runtime.sweep(), HEARTBEAT_INTERVAL_MS)
+      : undefined
+    runtime.setFollowingMode(visible ? 'live' : 'fetch')
+  }
+  setVisible(options.visible)
+  const unsubscribeDials = runtime.subscribeFollowDials(options.onDial)
   const unsubscribe = runtime.subscribe((state) => {
     const dialFailures = runtime
       .networkDiagnostics()
@@ -114,13 +134,11 @@ export const createBackgroundViewer = (options: {
   return {
     runtime,
     start: () => runtime.initialize(),
-    recover: async () => {
-      // Release stale authenticated streams and reload the same protected
-      // identity and saved follows under the service ownership fence.
-      await runtime.setFollowingSuspended(true)
-      await runtime.setFollowingSuspended(false)
-    },
+    recover: () => runtime.recoverFollowing(),
+    setVisible,
     stop: async () => {
+      if (liveSweep !== undefined) window.clearInterval(liveSweep)
+      unsubscribeDials()
       unsubscribe()
       await runtime.stop({ requireDurableState: true })
     },

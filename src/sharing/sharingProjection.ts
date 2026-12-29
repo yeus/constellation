@@ -11,6 +11,7 @@ import type { PendingStopNotice, PrivateState, StoppedViewerRecord } from './pri
 import { END_NOTICE_RETENTION_MS } from './shareLifecycle.ts'
 import type { NetworkRestriction } from './sharePolicy.ts'
 import { backgroundSharePolicy, sharePauseState } from './sharePolicy.ts'
+import { followReachable } from './sharingRuntimeHelpers.ts'
 import type {
   EndedSourceShare,
   FollowEntry,
@@ -32,11 +33,13 @@ export const followStatusFor = (options: {
   terminal?: 'expired' | 'revoked' | 'unavailable'
   approvalPending?: boolean
   approvalDenied?: boolean
+  paused?: boolean
   now?: number
 }): FollowStatus => {
   if (options.terminal) return options.terminal
   if (options.approvalDenied) return 'denied'
   if (options.approvalPending) return 'approval-pending'
+  if (options.paused) return 'paused'
   if (!options.connected || !options.observation) return 'unavailable'
   const now = options.now ?? Date.now()
   if (now >= options.observation.expiresAt) return 'stale'
@@ -181,7 +184,8 @@ const projectReceived = (input: RuntimeProjectionInput): SharingRuntimeState['re
     shareId,
     observation,
     state:
-      !input.followed.get(shareId)?.connected || input.now >= observation.expiresAt
+      !followReachable(input.followed.get(shareId) ?? { connected: false }, input.now) ||
+      input.now >= observation.expiresAt
         ? 'stale'
         : input.now >= observation.capturedAt + 15_000
           ? 'delayed'
@@ -221,7 +225,8 @@ const projectFollow = (
     color: entry.color,
     connected: entry.connected,
     status: followStatusFor({
-      connected: entry.connected,
+      connected: followReachable(entry, input.now),
+      paused: entry.paused,
       observation,
       approvalPending: entry.approvalPending,
       approvalDenied: entry.approvalDenied,
