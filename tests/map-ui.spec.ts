@@ -1,9 +1,16 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Locator } from '@playwright/test'
 import type * as Vue from 'vue'
 import type { MapLocation } from '../src/location/mapModel.ts'
 import { withTwoSources } from './fixtures/two-sources.ts'
 import { serveSyntheticPmtiles } from './fixtures/pmtiles-archive.ts'
 import { openPeerList, openShareCreator, saveLocationPreview } from './fixtures/peer-navigation.ts'
+
+const expectSameSize = async (first: Locator, second: Locator) => {
+  const [a, b] = [await first.boundingBox(), await second.boundingBox()]
+  if (!a || !b) throw new Error('Expected both markers to be laid out.')
+  expect(a.width).toBeCloseTo(b.width, 1)
+  expect(a.height).toBeCloseTo(b.height, 1)
+}
 
 test('uses local browser fonts for labeled map layers', async ({ page }) => {
   await page.goto('/')
@@ -768,6 +775,7 @@ test('routes grouped map selections to the peer list and keeps individual settin
         color: '#f78f3b',
       },
       { id: 'synthetic-peer', latitude: 20, longitude: 0, precision: 'exact', label: 'River' },
+      { id: 'synthetic-zoe', latitude: 20, longitude: 0, precision: 'exact', label: 'Zoe West' },
     ])
     const container = document.createElement('div')
     container.id = 'self-group-test'
@@ -803,9 +811,9 @@ test('routes grouped map selections to the peer list and keeps individual settin
       selections,
       groupSelections,
       separate: () => {
-        locations.value = locations.value.map((location) =>
-          location.isOwn ? location : { ...location, longitude: 30 },
-        )
+        locations.value = locations.value
+          .filter((location) => location.id !== 'synthetic-zoe')
+          .map((location) => (location.isOwn ? location : { ...location, longitude: 30 }))
       },
       pointFilter: () => pointFilter(),
       dispose: () => {
@@ -816,9 +824,9 @@ test('routes grouped map selections to the peer list and keeps individual settin
     }
   })
   const root = page.locator('#self-group-test')
-  const groupControl = root.getByRole('button', { name: /Show all 2 peers in this group/ })
+  const groupControl = root.getByRole('button', { name: /Show all 3 peers in this group/ })
   const self = root.locator('.location-map__group-member:has(.own-position-marker)')
-  const peer = root.locator('.location-map__group-member:has(.peer-avatar)')
+  const peer = root.locator('.location-map__group-member:has(.peer-avatar)').first()
   await expect(groupControl).toHaveAttribute('tabindex', '0')
   await expect(self).toBeVisible()
   await expect(self).toHaveText('me')
@@ -830,17 +838,29 @@ test('routes grouped map selections to the peer list and keeps individual settin
   await expect(root.locator('.location-map__group')).toHaveAttribute('aria-hidden', 'true')
   await expect(root.locator('.location-map__group')).not.toHaveAttribute('tabindex')
   const marker = self.locator('.own-position-marker')
-  const dot = marker.locator('.own-position-marker__dot')
-  const label = marker.locator('.own-position-marker__label')
-  await expect(marker).toHaveCSS('--own-position-color', '#2a3548')
-  await expect(dot).toHaveCSS('background-color', /0\.88/)
-  await expect(label).toHaveCSS('background-color', /0\.92/)
-  await expect(label).toHaveCSS('color', 'rgb(247, 143, 59)')
-  await expect(dot.locator('span')).toHaveCSS('background-color', 'rgb(247, 143, 59)')
+  const peerAvatar = peer.locator('.peer-avatar')
+  // The marker, including everything drawn inside it, must not reach into a neighbouring cell.
+  const escapesCell = await self.evaluate((cell) => {
+    const cellBox = cell.getBoundingClientRect()
+    const own = cell.querySelector('.own-position-marker')!
+    const boxes = [own, ...own.querySelectorAll('*')].map((part) => part.getBoundingClientRect())
+    return boxes.some(
+      (box) =>
+        box.left < cellBox.left - 0.5 ||
+        box.top < cellBox.top - 0.5 ||
+        box.right > cellBox.right + 0.5 ||
+        box.bottom > cellBox.bottom + 0.5,
+    )
+  })
+  expect(escapesCell).toBe(false)
+  await expectSameSize(marker, peerAvatar)
+  // Solid disc versus outlined peers: recognisable without relying on colour.
+  await expect(peerAvatar).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await expect(marker).toHaveCSS('background-color', 'rgb(42, 53, 72)')
+  await expect(marker).toHaveCSS('color', 'rgb(247, 143, 59)')
   await page.emulateMedia({ colorScheme: 'dark' })
-  await expect(marker).toHaveCSS('--own-position-color', '#f78f3b')
-  await expect(label).toHaveCSS('color', 'rgb(42, 53, 72)')
-  await expect(dot.locator('span')).toHaveCSS('background-color', 'rgb(42, 53, 72)')
+  await expect(marker).toHaveCSS('background-color', 'rgb(247, 143, 59)')
+  await expect(marker).toHaveCSS('color', 'rgb(42, 53, 72)')
   await self.click()
   await peer.click()
   expect(
@@ -857,8 +877,8 @@ test('routes grouped map selections to the peer list and keeps individual settin
           .groupSelections,
     ),
   ).toEqual([
-    expect.arrayContaining(['synthetic-self', 'synthetic-peer']),
-    expect.arrayContaining(['synthetic-self', 'synthetic-peer']),
+    expect.arrayContaining(['synthetic-self', 'synthetic-peer', 'synthetic-zoe']),
+    expect.arrayContaining(['synthetic-self', 'synthetic-peer', 'synthetic-zoe']),
   ])
   const groupArea = root.locator('.location-map__group-area')
   const areaBox = await groupArea.boundingBox()
@@ -894,7 +914,11 @@ test('routes grouped map selections to the peer list and keeps individual settin
   await expect(root.locator('.location-map__single-avatar')).toHaveCount(1)
   const ownMarker = root.locator('.location-map__own-marker')
   await expect(ownMarker).toBeVisible()
-  await expect(ownMarker).toContainText('me')
+  await expect(ownMarker).toHaveText('me')
+  await expectSameSize(
+    ownMarker.locator('.own-position-marker'),
+    root.locator('.location-map__single-avatar .peer-avatar'),
+  )
   await ownMarker.click()
   await root.locator('.location-map__single-avatar').click()
   expect(

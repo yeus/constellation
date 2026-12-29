@@ -609,8 +609,8 @@ onBeforeUnmount(() => {
 .location-map__own-marker {
   position: absolute;
   display: grid;
-  width: 2.25rem;
-  height: 2.25rem;
+  width: 2.35rem;
+  height: 2.35rem;
   place-items: center;
   padding: 0;
   border: 0;
@@ -618,6 +618,10 @@ onBeforeUnmount(() => {
   transform: translate(-50%, -50%);
   pointer-events: auto;
   cursor: pointer;
+}
+.location-map__own-marker :deep(.map-peer-avatar__portrait) {
+  border-radius: 50%;
+  box-shadow: 0 0 0 0.4rem color-mix(in srgb, var(--own-position-color) 17%, transparent);
 }
 .location-map__own-marker:focus-visible {
   outline: 2px solid var(--own-position-color);
@@ -636,7 +640,8 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 
-.location-map__group-member :deep(.peer-avatar) {
+.location-map__group-member :deep(.peer-avatar),
+.location-map__group-member :deep(.own-position-marker) {
   width: 1.9rem;
   height: 1.9rem;
   font-size: 0.65rem;
