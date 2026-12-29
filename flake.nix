@@ -135,6 +135,7 @@
             libxdmcp
             libxcb
             libxkbcommon
+            wayland
             libglvnd
             libdrm
             mesa
@@ -157,13 +158,14 @@
           cargo_target_dir="$tmp_dir/cargo-target"
           schemas_dir="$tmp_dir/glib-2.0/schemas"
           tools_dir="$cache_dir/tauri"
-          appimage_plugin="$tools_dir/linuxdeploy-plugin-appimage.AppImage"
+          # Tauri caches the plugin per architecture and copies it into each build.
+          appimage_plugin="$tools_dir/linuxdeploy-plugin-appimage-x86_64/linuxdeploy-plugin-appimage.AppImage"
           appimage_plugin_extract="$cache_dir/linuxdeploy-plugin-appimage"
           gtk_stage_dir="$tmp_dir/gtk"
           gdk_stage_dir="$tmp_dir/gdk-pixbuf"
           rustup_home="''${RUSTUP_HOME:-$HOME/.rustup}"
           cargo_home="''${CARGO_HOME:-$HOME/.cargo}"
-          mkdir -p "$tmp_dir" "$tools_dir" "$home_dir"
+          mkdir -p "$tmp_dir" "$(dirname "$appimage_plugin")" "$home_dir"
           cleanup() {
             status="$?"
             chmod -R u+rwX "$tmp_dir" 2>/dev/null || true
@@ -265,8 +267,7 @@ if [ -L "$appdir/.DirIcon" ]; then
   esac
 fi
 
-wrapper_dir="$(cd -- "$(dirname -- "$0")" && pwd)"
-          exec "$wrapper_dir/../linuxdeploy-plugin-appimage/usr/bin/linuxdeploy-plugin-appimage" "$@"
+exec "$CONSTELLATION_APPIMAGE_PLUGIN_DIR/usr/bin/linuxdeploy-plugin-appimage" "$@"
 EOF
           chmod +x "$appimage_plugin"
           appimagetool="$appimage_plugin_extract/usr/bin/appimagetool"
@@ -280,9 +281,6 @@ set -euo pipefail
 
 appdir="''${1:-}"
 if [ -d "$appdir" ]; then
-  # The GTK hook points GIO_EXTRA_MODULES at AppDir. Bundle the HTTPS backend
-  # there so WebKit can load map tiles without a host-installed GIO module.
-  cp -L ${pkgs.glib-networking}/lib/gio/modules/libgiognutls.so "$appdir/"
   cp -L ${pkgs.gmp}/lib/libgmp.so.10 "$appdir/usr/lib/"
   gdk_stage="''${CONSTELLATION_APPIMAGE_GDK_STAGE_DIR:-}"
   if [ -d "$gdk_stage/lib" ]; then
@@ -341,6 +339,11 @@ EOF
             ${pkgs.pango.out}/lib/libpangocairo-1.0.so.0 \
             ${pkgs.pango.out}/lib/libpangoft2-1.0.so.0 \
             "$gdk_stage_dir/lib/"
+          # The GTK hook points GIO_MODULE_DIR at the staged modules. Bundle the HTTPS
+          # backend so WebKit can load map tiles without a host-installed GIO module.
+          mkdir -p "$gdk_stage_dir/lib/gio/modules"
+          cp -L ${pkgs.glib-networking}/lib/gio/modules/libgiognutls.so \
+            "$gdk_stage_dir/lib/gio/modules/"
           mkdir -p "$gdk_stage_dir/lib/gdk-pixbuf-2.0/2.10.0/loaders"
           cp -L -R ${pkgs.gdk-pixbuf}/lib/gdk-pixbuf-2.0/2.10.0/. \
             "$gdk_stage_dir/lib/gdk-pixbuf-2.0/2.10.0/"
@@ -371,6 +374,10 @@ if [[ "''${1:-}" == "--variable=exec_prefix" && "''${2:-}" == "gtk+-3.0" ]]; the
 fi
 if [[ "''${1:-}" == "--variable=libdir" && "''${2:-}" == "gtk+-3.0" ]]; then
   echo "''${CONSTELLATION_APPIMAGE_GTK_STAGE_DIR:-/usr}/lib"
+  exit 0
+fi
+if [[ "''${1:-}" == "--variable=giomoduledir" && "''${2:-}" == "gio-2.0" ]]; then
+  echo "''${CONSTELLATION_APPIMAGE_GDK_STAGE_DIR:-/usr}/lib/gio/modules"
   exit 0
 fi
 if [[ "''${1:-}" == "--variable=libdir" && "''${2:-}" == "gdk-pixbuf-2.0" ]]; then
@@ -408,7 +415,7 @@ EOF
           printf 'ID=nixos\n' > "$tmp_dir/os-release"
           env -u LD_LIBRARY_PATH -u PKG_CONFIG_PATH -u NIX_CFLAGS_COMPILE -u NIX_LDFLAGS \
             ${pkgs.nix}/bin/nix develop --no-write-lock-file "$repo_root" --command \
-            ${appimageFhs}/bin/constellation-appimage-fhs -lc "cd \"$repo_root\" && ln -sfn \"$tmp_dir/os-release\" /etc/os-release && PATH=\"$shim_dir:\$PATH\" HOME=\"$home_dir\" RUSTUP_HOME=\"$rustup_home\" CARGO_HOME=\"$cargo_home\" CARGO_TARGET_DIR=\"$cargo_target_dir\" TMPDIR=\"$tmp_dir\" XDG_CACHE_HOME=\"$cache_dir\" COREPACK_HOME=\"$tmp_dir/corepack\" CONSTELLATION_APPIMAGE_SCHEMAS_DIR=\"$schemas_dir\" CONSTELLATION_APPIMAGE_GTK_STAGE_DIR=\"$gtk_stage_dir\" CONSTELLATION_APPIMAGE_GDK_STAGE_DIR=\"$gdk_stage_dir\" XDG_DATA_DIRS=\"/usr/share:${pkgs.gsettings-desktop-schemas}/share:${pkgs.gtk3}/share:${pkgs.adwaita-icon-theme}/share\" WINIT_WAYLAND_CSD_THEME=light LIBDECOR_PLUGIN_DIR=\"${pkgs.libdecor}/lib/libdecor/plugins-1\" RUST_BACKTRACE=1 APPIMAGE_EXTRACT_AND_RUN=1 /bin/bash scripts/build-appimage.sh --verbose"
+            ${appimageFhs}/bin/constellation-appimage-fhs -lc "cd \"$repo_root\" && ln -sfn \"$tmp_dir/os-release\" /etc/os-release && PATH=\"$shim_dir:\$PATH\" HOME=\"$home_dir\" RUSTUP_HOME=\"$rustup_home\" CARGO_HOME=\"$cargo_home\" CARGO_TARGET_DIR=\"$cargo_target_dir\" TMPDIR=\"$tmp_dir\" XDG_CACHE_HOME=\"$cache_dir\" COREPACK_HOME=\"$tmp_dir/corepack\" CONSTELLATION_APPIMAGE_SCHEMAS_DIR=\"$schemas_dir\" CONSTELLATION_APPIMAGE_PLUGIN_DIR=\"$appimage_plugin_extract\" CONSTELLATION_APPIMAGE_GTK_STAGE_DIR=\"$gtk_stage_dir\" CONSTELLATION_APPIMAGE_GDK_STAGE_DIR=\"$gdk_stage_dir\" XDG_DATA_DIRS=\"/usr/share:${pkgs.gsettings-desktop-schemas}/share:${pkgs.gtk3}/share:${pkgs.adwaita-icon-theme}/share\" WINIT_WAYLAND_CSD_THEME=light LIBDECOR_PLUGIN_DIR=\"${pkgs.libdecor}/lib/libdecor/plugins-1\" RUST_BACKTRACE=1 APPIMAGE_EXTRACT_AND_RUN=1 /bin/bash scripts/build-appimage.sh --verbose"
         '';
         buildFlatpakScript = pkgs.writeShellScriptBin "constellation-build-flatpak" ''
           set -euo pipefail
@@ -437,7 +444,10 @@ EOF
               flatpak-builder
             ])
             ++ pkgs.lib.optional pkgs.stdenv.hostPlatform.isLinux pkgs.libsecret
-            ++ pkgs.lib.optional (system == "x86_64-linux") buildAppImageScript
+            ++ pkgs.lib.optionals (system == "x86_64-linux") [
+              buildAppImageScript
+              pkgs.appimage-run
+            ]
             ++ desktopLibraries
             ++ browserLibraries
             ++ pkgs.lib.optional
